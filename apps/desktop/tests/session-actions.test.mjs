@@ -13,30 +13,35 @@ const tree = read("../src/components/project-tree.ts");
 const shellEvents = read("../src/components/shell-events.ts");
 const modals = read("../src/components/modals.ts");
 const actions = read("../src/state/actions-session.ts");
+const menus = read("../src/components/context-menus.ts");
 const en = JSON.parse(read("../src/i18n/en.json"));
 const tr = JSON.parse(read("../src/i18n/tr.json"));
 
-test("session rows expose rename and delete controls", () => {
-  assert.match(tree, /session-rename/);
-  assert.match(tree, /session-delete/);
-  assert.match(tree, /data-session-id/);
+test("session rows expose rename and menu controls", () => {
+  assert.match(tree, /data-session-rename/);
+  assert.match(tree, /data-session-menu/);
+  assert.match(tree, /data-session-node/);
 });
 
-test("tree handlers wire rename and delete to session actions", () => {
-  assert.match(shellEvents, /showSessionRenameModal/);
-  assert.match(shellEvents, /showConfirmModal\(\{[\s\S]*session\.delete/);
-  assert.match(shellEvents, /renameSession\(/);
-  assert.match(shellEvents, /deleteSession\(/);
+test("tree handlers open the rename dialog and the session menu", () => {
+  assert.match(shellEvents, /openRenameSessionDialog\(/);
+  assert.match(shellEvents, /openSessionContextMenu\(/);
+});
+
+test("session menu deletes through the session action", () => {
+  assert.match(menus, /deleteSession/);
+  assert.match(menus, /session\.deleteConfirmTitle/);
+  assert.match(menus, /session\.deleteConfirmMessage/);
 });
 
 test("rename modal and session actions exist", () => {
-  assert.match(modals, /showSessionRenameModal/);
+  assert.match(modals, /showRenameSessionModal/);
   assert.match(actions, /export async function renameSession/);
   assert.match(actions, /export async function deleteSession/);
 });
 
 test("session control keys exist in both locales", () => {
-  for (const key of ["session.rename", "session.delete", "session.delete.confirm"]) {
+  for (const key of ["session.rename", "session.delete", "session.deleteConfirmTitle", "session.deleteConfirmMessage", "session.deleted", "session.menu"]) {
     assert.ok(en[key]?.trim(), `en missing ${key}`);
     assert.ok(tr[key]?.trim(), `tr missing ${key}`);
   }

@@ -364,33 +364,6 @@ export async function switchSession(id: string): Promise<void> {
   hooks.renderInspector();
 }
 
-/** Переименовать сессию: обновить заголовок в индексе и перерисовать списки. */
-export async function renameSession(id: string, title: string): Promise<void> {
-  const trimmed = title.trim();
-  if (!trimmed) return;
-  await apiPatch(`/api/v1/sessions/${encodeURIComponent(id)}`, { title: trimmed });
-  if (state.session === id) {
-    state.title = trimmed;
-    syncWindowTitle();
-  }
-  await refreshCatalog();
-  hooks.renderSidePanel();
-}
-
-/** Удалить сессию вместе с журналом; при удалении активной — переключиться. */
-export async function deleteSession(id: string): Promise<void> {
-  await apiDelete(`/api/v1/sessions/${encodeURIComponent(id)}`);
-  await refreshCatalog();
-  if (state.session === id) {
-    const next = state.sessions.find((row) => row.id !== id);
-    if (next) {
-      await switchSession(next.id);
-    } else {
-      newDraft();
-    }
-  }
-  hooks.renderSidePanel();
-}
 
 export async function sendPrompt(text: string): Promise<void> {
   const trimmed = text.trim();

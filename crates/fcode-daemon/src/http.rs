@@ -11,7 +11,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use fcode_core::{CoreError, PromptImage, StartSessionRequest};
 use fcode_protocol::{ApprovalId, EndReason, SessionId, TurnId};
 use serde::{Deserialize, Serialize};
@@ -117,12 +117,6 @@ pub struct RenameBody {
     pub title: String,
 }
 
-/// Branch request body.
-#[derive(Debug, Deserialize, ToSchema)]
-pub struct RenameBody {
-    pub title: String,
-}
-
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BranchBody {
     /// Optional title.
@@ -215,10 +209,6 @@ pub fn router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/sessions/{id}/cancel", post(cancel_turn))
         .route("/api/v1/sessions/{id}/approvals", post(resolve_approval))
         .route("/api/v1/sessions/{id}/end", post(end_session))
-        .route(
-            "/api/v1/sessions/{id}",
-            patch(rename_session).delete(delete_session),
-        )
         .route("/api/v1/sessions/{id}/model", post(set_model))
         .route("/api/v1/sessions/{id}/rename", post(rename_session))
         .route("/api/v1/sessions/{id}/branch", post(branch_session))
@@ -900,8 +890,8 @@ mod tests {
 
         let renamed = call_json(
             app.clone(),
-            "PATCH",
-            &format!("/api/v1/sessions/{id}"),
+            "POST",
+            &format!("/api/v1/sessions/{id}/rename"),
             Some(json!({ "title": "Renamed" })),
         )
         .await;

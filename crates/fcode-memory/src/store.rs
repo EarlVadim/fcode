@@ -308,36 +308,6 @@ impl MemoryStore {
         Ok(summary)
     }
 
-    /// Delete one session together with its events, search and vector
-    /// projections.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MemoryError::SessionNotFound`] for an unknown session and a
-    /// SQLite error otherwise.
-    pub fn delete_session(&self, session_id: SessionId) -> Result<(), MemoryError> {
-        let transaction = self.conn.unchecked_transaction()?;
-        // Проекции поиска и векторов не связаны с sessions внешним ключом,
-        // поэтому удаляются до основной записи вручную.
-        transaction.execute(
-            "DELETE FROM memory_vectors WHERE event_id IN
-                (SELECT id FROM events WHERE session_id = ?1)",
-            params![session_id.to_string()],
-        )?;
-        transaction.execute(
-            "DELETE FROM events_fts WHERE session_id = ?1",
-            params![session_id.to_string()],
-        )?;
-        let deleted = transaction.execute(
-            "DELETE FROM sessions WHERE id = ?1",
-            params![session_id.to_string()],
-        )?;
-        if deleted == 0 {
-            return Err(MemoryError::SessionNotFound(session_id.to_string()));
-        }
-        transaction.commit()?;
-        Ok(())
-    }
     /// Append one event and its FTS projection atomically.
     ///
     /// # Errors
