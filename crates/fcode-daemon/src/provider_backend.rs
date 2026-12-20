@@ -1096,7 +1096,7 @@ pub(crate) fn validate_provider_doc_entry(
     }
     guard_provider_endpoint(&entry.base_url).map_err(CoreError::InvalidRequest)?;
     // Политика кастомного провайдера строится из его собственного списка
-    // моделей; пустой список валиден — провайдер виден в списках, но пока
+    // моделей; пустой список валиден: провайдер виден в списках, но пока
     // не обслуживает ни одну модель.
     fcode_provider::ModelPolicy::custom(
         ProviderId::Custom(name.to_string()),
