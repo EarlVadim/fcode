@@ -606,6 +606,14 @@ async fn delete_provider(
     State(state): State<Arc<DaemonState>>,
     config_root: Option<Extension<ConfigRoot>>,
 ) -> ApiResult {
+    // Встроенные провайдеры восстанавливаются из каталога при каждой загрузке:
+    // удаление из файла не скрыло бы их, поэтому отклоняем сразу.
+    if matches!(id.as_str(), "vultr" | "arcehub" | "xingchi") {
+        return Err(err(
+            StatusCode::BAD_REQUEST,
+            "built-in provider cannot be deleted",
+        ));
+    }
     let p_path = resolve_providers_path(config_root.as_ref().map(|Extension(r)| r));
     let mut doc = load_providers_from(&p_path).map_err(io_err)?;
     doc.providers.remove(&id);
