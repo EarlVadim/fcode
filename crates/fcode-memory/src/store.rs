@@ -262,52 +262,6 @@ impl MemoryStore {
         Ok(sessions)
     }
 
-    /// Rename one session: update its index title without touching the journal.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`MemoryError::SessionNotFound`] for an unknown session and a
-    /// SQLite error otherwise.
-    pub fn rename_session(
-        &self,
-        session_id: SessionId,
-        title: impl Into<String>,
-    ) -> Result<SessionSummary, MemoryError> {
-        let title = title.into();
-        if title.trim().is_empty() {
-            return Err(MemoryError::InvalidData(
-                "session title must not be empty".to_string(),
-            ));
-        }
-        if title.len() > fcode_protocol::MAX_TITLE_BYTES {
-            return Err(MemoryError::InvalidData(format!(
-                "session title is {} bytes, limit is {}",
-                title.len(),
-                fcode_protocol::MAX_TITLE_BYTES
-            )));
-        }
-        let transaction = self.conn.unchecked_transaction()?;
-        let updated = transaction.execute(
-            "UPDATE sessions SET title = ?2 WHERE id = ?1",
-            params![session_id.to_string(), title],
-        )?;
-        if updated == 0 {
-            return Err(MemoryError::SessionNotFound(session_id.to_string()));
-        }
-        let summary = transaction
-            .query_row(
-                "SELECT id, title, cwd, model, status, created_at, updated_at, last_seq,
-                        event_count, parent_id
-                 FROM sessions WHERE id = ?1",
-                [session_id.to_string()],
-                row_to_summary,
-            )
-            .optional()?
-            .ok_or_else(|| MemoryError::SessionNotFound(session_id.to_string()))?;
-        transaction.commit()?;
-        Ok(summary)
-    }
-
     /// Append one event and its FTS projection atomically.
     ///
     /// # Errors
@@ -1327,27 +1281,6 @@ mod tests {
         assert!(store.search("a\"b", 10).expect("quoted").is_empty());
         assert!(store.search("   ", 10).expect("empty").is_empty());
         assert!(store.search("memory", 0).expect("zero").is_empty());
-    }
-
-    #[test]
-    fn rename_session_updates_title_and_rejects_unknown_and_empty() {
-        let (_dir, store) = temp_store();
-        let summary = new_summary("before", "/repo", "mock-provider/model");
-        store.upsert_session(&summary).expect("session");
-
-        let renamed = store.rename_session(summary.id, "after").expect("rename");
-        assert_eq!(renamed.title, "after");
-        assert_eq!(store.session(summary.id).expect("summary").title, "after");
-        // Переименование не должно поднимать сессию в списке недавних.
-        assert_eq!(renamed.updated_at, summary.updated_at);
-        assert!(matches!(
-            store.rename_session(SessionId::new(), "ghost"),
-            Err(MemoryError::SessionNotFound(_))
-        ));
-        assert!(matches!(
-            store.rename_session(summary.id, "   "),
-            Err(MemoryError::InvalidData(_))
-        ));
     }
 
     #[test]
