@@ -21,7 +21,7 @@ const structuredData = {
       description,
       url: `${site}/`,
       downloadUrl: `${site}/getting-started`,
-      softwareVersion: '1.0.1',
+      softwareVersion: '1.0.2',
       license: 'https://www.gnu.org/licenses/agpl-3.0.html',
       offers: {
         '@type': 'Offer',
@@ -82,7 +82,8 @@ export default defineConfig({
   },
   themeConfig: {
     logo: '/fcode-mark.svg',
-    siteTitle: 'fcode',
+    // The custom theme renders the stacked fcode / f*ckcode wordmark in the top-left lockup.
+    siteTitle: false,
     siteTitleString: 'fcode · native coding-agent harness',
     nav: [
       { text: 'Guide', link: '/getting-started' },
@@ -100,7 +101,7 @@ export default defineConfig({
           { text: 'Open Standards', link: '/standards' },
         ],
       },
-      { text: 'v1.0.1', link: 'https://github.com/ftooling/fcode/releases' },
+      { text: 'v1.0.2', link: 'https://github.com/ftooling/fcode/releases' },
     ],
     sidebar: {
       '/': [

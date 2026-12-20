@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "release": "1.0.1",
-  "generated_at": "2026-12-19T00:00:39Z",
-  "commit": "c31ede3fdf744e41ceb9f328c8e326adc89cf11c",
-  "branch": "main",
+  "release": "1.0.2",
+  "generated_at": "2026-12-19T23:18:56Z",
+  "commit": "9990b0f8baf5833dceb84e49efae0b90ae932789",
+  "branch": "feat/v1.0.2-polish",
   "environment": {
-    "runner": "ubuntu-24.04 (GitHub-hosted)",
+    "runner": "ubuntu-latest (GitHub-hosted)",
     "platform": "Linux x86_64",
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
     "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
@@ -14,191 +14,374 @@
   "competitors": {
     "opencode": {
       "installed": true,
+      "status": "measured",
       "path": "opencode",
       "version": "opencode v2.6.4",
       "binary_bytes": 270481584,
       "installed_tree_bytes": 270481584
     },
     "claude": {
-      "installed": false
+      "installed": true,
+      "status": "measured",
+      "path": "claude",
+      "version": "2.1.353 (Claude Code)",
+      "binary_bytes": 324371120,
+      "installed_tree_bytes": 324589898
     },
     "codex": {
-      "installed": false
+      "installed": true,
+      "status": "measured",
+      "path": "codex",
+      "version": "codex-cli 0.179.0",
+      "binary_bytes": 9290,
+      "installed_tree_bytes": 432935964
     },
-    "cline": {
-      "installed": false
-    },
-    "continue": {
-      "installed": false
-    },
-    "zed": {
-      "installed": false
+    "gemini": {
+      "installed": true,
+      "status": "measured",
+      "path": "gemini",
+      "version": "0.74.1",
+      "binary_bytes": 6068,
+      "installed_tree_bytes": 126109416
     },
     "aider": {
-      "installed": false
+      "installed": true,
+      "status": "measured",
+      "path": "aider",
+      "version": "aider 0.86.2",
+      "binary_bytes": 239,
+      "installed_tree_bytes": 649235917
     }
   },
   "warm_startup": [
     {
       "command": "fcode --version",
-      "median_ms": 0.95631,
-      "mean_ms": 0.9550819,
-      "max_ms": 0.99299,
-      "p95_ms": 0.99299,
-      "stddev_ms": 0.02026286298982562,
-      "peak_rss_bytes": 4433920
+      "median_ms": 1.1012015000000002,
+      "mean_ms": 1.0958802999999997,
+      "max_ms": 1.182371,
+      "p95_ms": 1.182371,
+      "stddev_ms": 0.05995707430051748,
+      "peak_rss_bytes": 4337664,
+      "exit_ok": true
     },
     {
       "command": "fcode --help",
-      "median_ms": 0.9018445000000002,
-      "mean_ms": 0.9041076,
-      "max_ms": 0.9240940000000001,
-      "p95_ms": 0.9240940000000001,
-      "stddev_ms": 0.014794400871801332,
-      "peak_rss_bytes": 4464640
+      "median_ms": 1.0143735,
+      "mean_ms": 1.0345472,
+      "max_ms": 1.1681500000000002,
+      "p95_ms": 1.1681500000000002,
+      "stddev_ms": 0.05298321946260181,
+      "peak_rss_bytes": 4395008,
+      "exit_ok": true
     },
     {
       "command": "opencode --version",
-      "median_ms": 92.96357300000001,
-      "mean_ms": 96.21871270000001,
-      "max_ms": 108.663306,
-      "p95_ms": 108.663306,
-      "stddev_ms": 7.560970077811623,
-      "peak_rss_bytes": 93052928
+      "median_ms": 81.50118350000001,
+      "mean_ms": 82.70622820000001,
+      "max_ms": 87.665198,
+      "p95_ms": 87.665198,
+      "stddev_ms": 2.666317298277816,
+      "peak_rss_bytes": 93265920,
+      "exit_ok": true
     },
     {
       "command": "opencode --help",
-      "median_ms": 93.43185249999999,
-      "mean_ms": 94.72688659999999,
-      "max_ms": 101.597215,
-      "p95_ms": 101.597215,
-      "stddev_ms": 3.8831056445129124,
-      "peak_rss_bytes": 92987392
+      "median_ms": 85.0435535,
+      "mean_ms": 86.9413631,
+      "max_ms": 108.326255,
+      "p95_ms": 108.326255,
+      "stddev_ms": 7.893879472745006,
+      "peak_rss_bytes": 93220864,
+      "exit_ok": true
+    },
+    {
+      "command": "claude --version",
+      "median_ms": 10.387732,
+      "mean_ms": 10.803818900000001,
+      "max_ms": 15.130985,
+      "p95_ms": 15.130985,
+      "stddev_ms": 1.7759914661393728,
+      "peak_rss_bytes": 42164224,
+      "exit_ok": true
+    },
+    {
+      "command": "claude --help",
+      "median_ms": 35.795872,
+      "mean_ms": 35.89376040000001,
+      "max_ms": 36.903408000000006,
+      "p95_ms": 36.903408000000006,
+      "stddev_ms": 0.7080712770460332,
+      "peak_rss_bytes": 83744768,
+      "exit_ok": true
+    },
+    {
+      "command": "codex --version",
+      "median_ms": 36.8342215,
+      "mean_ms": 37.0025549,
+      "max_ms": 40.026115000000004,
+      "p95_ms": 40.026115000000004,
+      "stddev_ms": 1.3398215080049072,
+      "peak_rss_bytes": 51230720,
+      "exit_ok": true
+    },
+    {
+      "command": "codex --help",
+      "median_ms": 37.153075,
+      "mean_ms": 37.1053082,
+      "max_ms": 38.787452,
+      "p95_ms": 38.787452,
+      "stddev_ms": 0.8485689873736838,
+      "peak_rss_bytes": 51226624,
+      "exit_ok": true
+    },
+    {
+      "command": "gemini --version",
+      "median_ms": 1291.12815,
+      "mean_ms": 1288.1069608,
+      "max_ms": 1303.866538,
+      "p95_ms": 1303.866538,
+      "stddev_ms": 12.19614318934349,
+      "peak_rss_bytes": 221693952,
+      "exit_ok": true
+    },
+    {
+      "command": "gemini --help",
+      "median_ms": 1242.8400055000002,
+      "mean_ms": 1245.8043932000003,
+      "max_ms": 1268.854116,
+      "p95_ms": 1268.854116,
+      "stddev_ms": 17.571093156225245,
+      "peak_rss_bytes": 221632512,
+      "exit_ok": true
+    },
+    {
+      "command": "aider --version",
+      "median_ms": 613.8674195,
+      "mean_ms": 615.6342854,
+      "max_ms": 635.674469,
+      "p95_ms": 635.674469,
+      "stddev_ms": 10.57057125388604,
+      "peak_rss_bytes": 79474688,
+      "exit_ok": true
+    },
+    {
+      "command": "aider --help",
+      "median_ms": 627.2246585,
+      "mean_ms": 633.4253294000001,
+      "max_ms": 672.186851,
+      "p95_ms": 672.186851,
+      "stddev_ms": 20.877963361792766,
+      "peak_rss_bytes": 79632384,
+      "exit_ok": true
     }
   ],
   "cold_startup": [
     {
       "command": "fcode --version",
-      "median_ms": 0.9898100000000001,
-      "mean_ms": 1.0333166,
-      "max_ms": 1.2032610000000001,
-      "p95_ms": 1.2032610000000001,
-      "stddev_ms": 0.11647147474081372,
-      "peak_rss_bytes": 4448256
+      "median_ms": 1.028945,
+      "mean_ms": 1.0683146,
+      "max_ms": 1.1806780000000001,
+      "p95_ms": 1.1806780000000001,
+      "stddev_ms": 0.06691723784123192,
+      "peak_rss_bytes": 4345856,
+      "exit_ok": true
     },
     {
       "command": "fcode --help",
-      "median_ms": 0.9641310000000001,
-      "mean_ms": 0.9782902000000002,
-      "max_ms": 1.0353740000000002,
-      "p95_ms": 1.0353740000000002,
-      "stddev_ms": 0.039901828951816265,
-      "peak_rss_bytes": 4386816
+      "median_ms": 1.062323,
+      "mean_ms": 1.0737394000000002,
+      "max_ms": 1.1193520000000001,
+      "p95_ms": 1.1193520000000001,
+      "stddev_ms": 0.031320955306312126,
+      "peak_rss_bytes": 4374528,
+      "exit_ok": true
     },
     {
       "command": "opencode --version",
-      "median_ms": 98.49497600000001,
-      "mean_ms": 96.50715480000001,
-      "max_ms": 101.223199,
-      "p95_ms": 101.223199,
-      "stddev_ms": 5.070203167003732,
-      "peak_rss_bytes": 93081600
+      "median_ms": 79.88415900000001,
+      "mean_ms": 80.2303414,
+      "max_ms": 84.29247400000001,
+      "p95_ms": 84.29247400000001,
+      "stddev_ms": 3.4864353349325583,
+      "peak_rss_bytes": 93167616,
+      "exit_ok": true
     },
     {
       "command": "opencode --help",
-      "median_ms": 95.122252,
-      "mean_ms": 98.086976,
-      "max_ms": 106.00892400000001,
-      "p95_ms": 106.00892400000001,
-      "stddev_ms": 5.62432625888955,
-      "peak_rss_bytes": 93212672
+      "median_ms": 77.74718800000001,
+      "mean_ms": 77.68108860000001,
+      "max_ms": 78.386539,
+      "p95_ms": 78.386539,
+      "stddev_ms": 0.4795226729220417,
+      "peak_rss_bytes": 93298688,
+      "exit_ok": true
+    },
+    {
+      "command": "claude --version",
+      "median_ms": 9.445205,
+      "mean_ms": 9.1354392,
+      "max_ms": 10.020948,
+      "p95_ms": 10.020948,
+      "stddev_ms": 0.741078095157116,
+      "peak_rss_bytes": 41955328,
+      "exit_ok": true
+    },
+    {
+      "command": "claude --help",
+      "median_ms": 34.81918,
+      "mean_ms": 35.0504806,
+      "max_ms": 36.978619,
+      "p95_ms": 36.978619,
+      "stddev_ms": 1.2289794789004005,
+      "peak_rss_bytes": 83816448,
+      "exit_ok": true
+    },
+    {
+      "command": "codex --version",
+      "median_ms": 34.73682900000001,
+      "mean_ms": 34.993479,
+      "max_ms": 36.790202,
+      "p95_ms": 36.790202,
+      "stddev_ms": 1.0519439073132644,
+      "peak_rss_bytes": 51232768,
+      "exit_ok": true
+    },
+    {
+      "command": "codex --help",
+      "median_ms": 36.778806,
+      "mean_ms": 37.038303400000004,
+      "max_ms": 38.451478,
+      "p95_ms": 38.451478,
+      "stddev_ms": 1.2449813053744243,
+      "peak_rss_bytes": 51232768,
+      "exit_ok": true
+    },
+    {
+      "command": "gemini --version",
+      "median_ms": 1244.4403020000002,
+      "mean_ms": 1255.247902,
+      "max_ms": 1288.18411,
+      "p95_ms": 1288.18411,
+      "stddev_ms": 19.101919033878254,
+      "peak_rss_bytes": 221704192,
+      "exit_ok": true
+    },
+    {
+      "command": "gemini --help",
+      "median_ms": 1251.394473,
+      "mean_ms": 1255.778903,
+      "max_ms": 1278.779065,
+      "p95_ms": 1278.779065,
+      "stddev_ms": 13.873860362384976,
+      "peak_rss_bytes": 221761536,
+      "exit_ok": true
+    },
+    {
+      "command": "aider --version",
+      "median_ms": 615.781411,
+      "mean_ms": 617.9451684000001,
+      "max_ms": 631.3749770000001,
+      "p95_ms": 631.3749770000001,
+      "stddev_ms": 11.07982608640184,
+      "peak_rss_bytes": 79527936,
+      "exit_ok": true
+    },
+    {
+      "command": "aider --help",
+      "median_ms": 626.7366280000001,
+      "mean_ms": 626.8560584,
+      "max_ms": 657.831946,
+      "p95_ms": 657.831946,
+      "stddev_ms": 19.36682963661419,
+      "peak_rss_bytes": 79544320,
+      "exit_ok": true
     }
   ],
   "fcode_binary_bytes": {
-    "fcode": 23313848,
-    "fcode-daemon": 25517224,
-    "fcode-tui": 9464104,
-    "fcode-mcp": 15029928
+    "fcode": 23492072,
+    "fcode-daemon": 25905792,
+    "fcode-tui": 9522856,
+    "fcode-mcp": 15042840
   },
   "internal": {
-    "commit": "c31ede3fdf744e41ceb9f328c8e326adc89cf11c",
+    "commit": "9990b0f8baf5833dceb84e49efae0b90ae932789",
     "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)",
     "sizes": {
-      "fcode": 23313848,
-      "fcode-daemon": 25517224,
-      "fcode-tui": 9464104,
-      "fcode-mcp": 15029928
+      "fcode": 23492072,
+      "fcode-daemon": 25905792,
+      "fcode-tui": 9522856,
+      "fcode-mcp": 15042840
     },
     "startup": [
       {
         "command": "target/release/fcode --version",
-        "median": 0.0008967720000000001,
-        "mean": 0.0009019879,
-        "stddev": 0.000024321133181065205,
-        "min": 0.0008722510000000001,
-        "max": 0.000938159
+        "median": 0.0010093105,
+        "mean": 0.0010110413,
+        "stddev": 0.00002021326414923293,
+        "min": 0.0009817250000000001,
+        "max": 0.001045219
       },
       {
         "command": "target/release/fcode --help",
-        "median": 0.0009137075000000001,
-        "mean": 0.0009361284000000001,
-        "stddev": 0.00006327849184219093,
-        "min": 0.000861511,
-        "max": 0.0010763250000000002
+        "median": 0.001001199,
+        "mean": 0.001006165,
+        "stddev": 0.00002381567169370249,
+        "min": 0.000982035,
+        "max": 0.0010489240000000001
       },
       {
         "command": "target/release/fcode doctor",
-        "median": 0.0019513785,
-        "mean": 0.0020380377,
-        "stddev": 0.0001713532983231818,
-        "min": 0.0018959220000000002,
-        "max": 0.002408667
+        "median": 0.0019178430000000002,
+        "mean": 0.0019287103000000002,
+        "stddev": 0.000030819790514285526,
+        "min": 0.0018869380000000001,
+        "max": 0.001978763
       }
     ],
     "rss_kib": {
-      "idle_kib": 13908,
-      "one_session_kib": 14572,
-      "five_sessions_kib": 14612,
-      "ten_sessions_kib": 14628
+      "idle_kib": 13952,
+      "one_session_kib": 14556,
+      "five_sessions_kib": 14584,
+      "ten_sessions_kib": 14636
     },
     "micro": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "workspace": "<isolated-workspace>",
       "results": [
         {
           "name": "hash_read_20k_lines",
-          "value": 1.50549,
+          "value": 1.4309159999999999,
           "unit": "ms"
         },
         {
           "name": "hash_edit_200_atomic",
-          "value": 3.858938,
+          "value": 3.496437,
           "unit": "ms"
         },
         {
           "name": "hash_edit_throughput",
-          "value": 51827.73084200886,
+          "value": 57201.08785028874,
           "unit": "edits/s"
         },
         {
           "name": "repo_search_median",
-          "value": 26.565813000000002,
+          "value": 24.441411,
           "unit": "ms"
         }
       ]
     },
     "mcp_dispatch": {
-      "mean_ms": 0.4168812080000003,
-      "median_ms": 0.413402,
-      "p95_ms": 0.45079,
+      "mean_ms": 0.3268861100000002,
+      "median_ms": 0.328995,
+      "p95_ms": 0.35221800000000003,
       "samples": 500
     },
     "hybrid_memory": {
       "events": 1000,
       "journal_mode": "wal",
-      "mean_ms": 2.7446854199999997,
-      "median_ms": 2.744088,
-      "p95_ms": 2.844411,
+      "mean_ms": 2.1892646599999996,
+      "median_ms": 2.1813610000000003,
+      "p95_ms": 2.2213,
       "rrf_k": 60,
       "samples": 100,
       "vec_version": "v0.1.9"
@@ -206,128 +389,350 @@
   },
   "reproduction": "scripts/bench-compare.sh benchmarks/results.json",
   "notes": [
-    "Competitors are measured live in an isolated temporary HOME/XDG directory; absent tools are marked installed:false.",
-    "warm_startup uses 3 warmups and 10 runs; cold_startup uses no warmup and 5 runs.",
+    "fcode and every installed CLI competitor run in the same job in an isolated temporary HOME/XDG directory.",
+    "Absent competitors are recorded honestly as installed:false with status install_failed or not_installed.",
+    "warm_startup uses 3 warmups and 10 runs; cold_startup uses no warmup and 5 runs; exit_ok records whether every timed probe exited with status 0.",
     "peak_rss_bytes is hyperfine memory_peak_resident for one process, not a daemon idle RSS.",
     "Run on GitHub-hosted standard runners; no local hardware identifiers are recorded."
   ],
   "windows": {
     "schema_version": 1,
-    "release": "1.0.1",
-    "generated_at": "2026-12-19T00:03:28Z",
-    "commit": "c31ede3fdf744e41ceb9f328c8e326adc89cf11c",
+    "release": "1.0.2",
+    "generated_at": "2026-12-19T23:28:18Z",
+    "commit": "9990b0f8baf5833dceb84e49efae0b90ae932789",
+    "branch": "feat/v1.0.2-polish",
     "environment": {
       "powershell": "5.1.26100.34029",
       "runner": "windows-latest (GitHub-hosted)",
       "platform": "Windows x64"
     },
     "competitors": {
-      "claude": {
-        "installed": false
-      },
-      "codex": {
-        "installed": false
-      },
-      "cline": {
-        "installed": false
+      "gemini": {
+        "installed_tree_bytes": 135387242,
+        "version": "0.74.1",
+        "installed": true,
+        "path": "gemini.cmd",
+        "binary_bytes": 6068,
+        "status": "measured"
       },
       "opencode": {
-        "path": "opencode.exe",
+        "installed_tree_bytes": 272583048,
         "version": "opencode v2.6.4",
         "installed": true,
-        "binary_bytes": 272583048
+        "path": "opencode.exe",
+        "binary_bytes": 272583048,
+        "status": "measured"
       },
-      "continue": {
-        "installed": false
+      "claude": {
+        "installed_tree_bytes": 653156999,
+        "version": "2.1.353 (Claude Code)",
+        "installed": true,
+        "path": "claude.cmd",
+        "binary_bytes": 326468768,
+        "status": "measured"
       },
       "aider": {
-        "installed": false
+        "installed_tree_bytes": 607792096,
+        "version": "aider 0.86.2",
+        "installed": true,
+        "path": "aider.exe",
+        "binary_bytes": 108385,
+        "status": "measured"
       },
-      "zed": {
-        "installed": false
+      "codex": {
+        "installed_tree_bytes": 508860581,
+        "version": "codex-cli 0.179.0",
+        "installed": true,
+        "path": "codex.cmd",
+        "binary_bytes": 9290,
+        "status": "measured"
       }
     },
-    "startup": {
-      "fcode --version": {
-        "median_ms": 18.6766,
-        "mean_ms": 19.289440000000003,
-        "p95_ms": 27.416,
-        "max_ms": 27.416,
-        "stddev_ms": 3.0585699520454908,
-        "peak_rss_bytes": 0
+    "warm_startup": [
+      {
+        "command": "fcode --version",
+        "median_ms": 31.2723,
+        "mean_ms": 30.839350000000003,
+        "p95_ms": 31.4495,
+        "max_ms": 31.4495,
+        "stddev_ms": 1.3013354271243402,
+        "peak_rss_bytes": 2453504,
+        "exit_ok": true
       },
-      "fcode --help": {
-        "median_ms": 18.3231,
-        "mean_ms": 18.440400000000004,
-        "p95_ms": 20.4178,
-        "max_ms": 20.4178,
-        "stddev_ms": 1.1620249595712933,
-        "peak_rss_bytes": 0
+      {
+        "command": "fcode --help",
+        "median_ms": 31.287300000000002,
+        "mean_ms": 31.25544,
+        "p95_ms": 31.463,
+        "max_ms": 31.463,
+        "stddev_ms": 0.207865342095416,
+        "peak_rss_bytes": 2457600,
+        "exit_ok": true
       },
-      "fcode doctor": {
-        "median_ms": 20.6078,
-        "mean_ms": 103.07160000000002,
-        "p95_ms": 845.6367,
-        "max_ms": 845.6367,
-        "stddev_ms": 260.91220074849787,
-        "peak_rss_bytes": 0
+      {
+        "command": "opencode --version",
+        "median_ms": 196.18050000000002,
+        "mean_ms": 194.14985000000001,
+        "p95_ms": 205.60060000000001,
+        "max_ms": 205.60060000000001,
+        "stddev_ms": 7.168512593937772,
+        "peak_rss_bytes": 82862080,
+        "exit_ok": true
       },
-      "opencode --version": {
-        "median_ms": 119.48190000000001,
-        "mean_ms": 119.57611,
-        "p95_ms": 122.4221,
-        "max_ms": 122.4221,
-        "stddev_ms": 1.9622877014398825,
-        "peak_rss_bytes": 0
+      {
+        "command": "opencode --help",
+        "median_ms": 191.3026,
+        "mean_ms": 190.42736,
+        "p95_ms": 200.6106,
+        "max_ms": 200.6106,
+        "stddev_ms": 7.051698584848581,
+        "peak_rss_bytes": 83914752,
+        "exit_ok": true
       },
-      "opencode --help": {
-        "median_ms": 121.2348,
-        "mean_ms": 121.25458,
-        "p95_ms": 124.8435,
-        "max_ms": 124.8435,
-        "stddev_ms": 2.4059793117241153,
-        "peak_rss_bytes": 0
+      {
+        "command": "claude --version",
+        "median_ms": 62.3421,
+        "mean_ms": 69.34364000000001,
+        "p95_ms": 102.3263,
+        "max_ms": 102.3263,
+        "stddev_ms": 16.20999809460541,
+        "peak_rss_bytes": 15138816,
+        "exit_ok": true
+      },
+      {
+        "command": "claude --help",
+        "median_ms": 122.9437,
+        "mean_ms": 120.89014000000002,
+        "p95_ms": 134.8718,
+        "max_ms": 134.8718,
+        "stddev_ms": 9.450110889084845,
+        "peak_rss_bytes": 54427648,
+        "exit_ok": true
+      },
+      {
+        "command": "codex --version",
+        "median_ms": 115.6332,
+        "mean_ms": 115.93062,
+        "p95_ms": 132.13750000000002,
+        "max_ms": 132.13750000000002,
+        "stddev_ms": 7.245011455830221,
+        "peak_rss_bytes": 36761600,
+        "exit_ok": true
+      },
+      {
+        "command": "codex --help",
+        "median_ms": 110.8014,
+        "mean_ms": 110.60028000000003,
+        "p95_ms": 115.7834,
+        "max_ms": 115.7834,
+        "stddev_ms": 2.3941590779784585,
+        "peak_rss_bytes": 36773888,
+        "exit_ok": true
+      },
+      {
+        "command": "gemini --version",
+        "median_ms": 2642.8998,
+        "mean_ms": 2645.299400000001,
+        "p95_ms": 2703.7200000000003,
+        "max_ms": 2703.7200000000003,
+        "stddev_ms": 32.5419632539622,
+        "peak_rss_bytes": 134987776,
+        "exit_ok": true
+      },
+      {
+        "command": "gemini --help",
+        "median_ms": 2661.5284,
+        "mean_ms": 2650.0161099999996,
+        "p95_ms": 2724.8972000000003,
+        "max_ms": 2724.8972000000003,
+        "stddev_ms": 40.25766015501352,
+        "peak_rss_bytes": 135118848,
+        "exit_ok": true
+      },
+      {
+        "command": "aider --version",
+        "median_ms": 1308.44,
+        "mean_ms": 1307.5748200000003,
+        "p95_ms": 1355.9198000000001,
+        "max_ms": 1355.9198000000001,
+        "stddev_ms": 23.87369349387637,
+        "peak_rss_bytes": 90259456,
+        "exit_ok": true
+      },
+      {
+        "command": "aider --help",
+        "median_ms": 1381.2138,
+        "mean_ms": 1455.5186400000002,
+        "p95_ms": 1765.9169000000002,
+        "max_ms": 1765.9169000000002,
+        "stddev_ms": 180.68816844076494,
+        "peak_rss_bytes": 90624000,
+        "exit_ok": true
       }
-    },
+    ],
+    "cold_startup": [
+      {
+        "command": "fcode --version",
+        "median_ms": 31.3201,
+        "mean_ms": 30.571800000000003,
+        "p95_ms": 31.5534,
+        "max_ms": 31.5534,
+        "stddev_ms": 1.5968822076158278,
+        "peak_rss_bytes": 2248704,
+        "exit_ok": true
+      },
+      {
+        "command": "fcode --help",
+        "median_ms": 31.2937,
+        "mean_ms": 31.0377,
+        "p95_ms": 31.419600000000003,
+        "max_ms": 31.419600000000003,
+        "stddev_ms": 0.6546384689276978,
+        "peak_rss_bytes": 2457600,
+        "exit_ok": true
+      },
+      {
+        "command": "opencode --version",
+        "median_ms": 186.36700000000002,
+        "mean_ms": 187.99316000000005,
+        "p95_ms": 197.43030000000002,
+        "max_ms": 197.43030000000002,
+        "stddev_ms": 6.54198597659763,
+        "peak_rss_bytes": 83607552,
+        "exit_ok": true
+      },
+      {
+        "command": "opencode --help",
+        "median_ms": 190.9323,
+        "mean_ms": 184.62022,
+        "p95_ms": 192.6586,
+        "max_ms": 192.6586,
+        "stddev_ms": 10.177408474754266,
+        "peak_rss_bytes": 82362368,
+        "exit_ok": true
+      },
+      {
+        "command": "claude --version",
+        "median_ms": 53.670100000000005,
+        "mean_ms": 57.03606,
+        "p95_ms": 73.8853,
+        "max_ms": 73.8853,
+        "stddev_ms": 10.60804822637039,
+        "peak_rss_bytes": 12197888,
+        "exit_ok": true
+      },
+      {
+        "command": "claude --help",
+        "median_ms": 105.95570000000001,
+        "mean_ms": 110.24870000000001,
+        "p95_ms": 130.481,
+        "max_ms": 130.481,
+        "stddev_ms": 13.871514635395801,
+        "peak_rss_bytes": 52760576,
+        "exit_ok": true
+      },
+      {
+        "command": "codex --version",
+        "median_ms": 124.2637,
+        "mean_ms": 119.66406000000002,
+        "p95_ms": 126.25720000000001,
+        "max_ms": 126.25720000000001,
+        "stddev_ms": 8.001661476718446,
+        "peak_rss_bytes": 36741120,
+        "exit_ok": true
+      },
+      {
+        "command": "codex --help",
+        "median_ms": 109.46910000000001,
+        "mean_ms": 110.5524,
+        "p95_ms": 118.126,
+        "max_ms": 118.126,
+        "stddev_ms": 4.516971365306624,
+        "peak_rss_bytes": 36757504,
+        "exit_ok": true
+      },
+      {
+        "command": "gemini --version",
+        "median_ms": 2632.7232,
+        "mean_ms": 2640.5347200000006,
+        "p95_ms": 2681.3926,
+        "max_ms": 2681.3926,
+        "stddev_ms": 23.37166663744802,
+        "peak_rss_bytes": 135143424,
+        "exit_ok": true
+      },
+      {
+        "command": "gemini --help",
+        "median_ms": 2645.4381000000003,
+        "mean_ms": 2638.2672000000002,
+        "p95_ms": 2673.7400000000002,
+        "max_ms": 2673.7400000000002,
+        "stddev_ms": 27.864263456441954,
+        "peak_rss_bytes": 135073792,
+        "exit_ok": true
+      },
+      {
+        "command": "aider --version",
+        "median_ms": 1309.1280000000002,
+        "mean_ms": 1311.3467,
+        "p95_ms": 1344.4102,
+        "max_ms": 1344.4102,
+        "stddev_ms": 23.225818793962908,
+        "peak_rss_bytes": 90345472,
+        "exit_ok": true
+      },
+      {
+        "command": "aider --help",
+        "median_ms": 1329.7338,
+        "mean_ms": 1323.18994,
+        "p95_ms": 1349.7828,
+        "max_ms": 1349.7828,
+        "stddev_ms": 24.241524454806807,
+        "peak_rss_bytes": 90636288,
+        "exit_ok": true
+      }
+    ],
     "fcode_binary_bytes": {
       "desktop": null,
-      "daemon": 19190272,
-      "tui": 6969856,
-      "fcode": 17170944,
-      "mcp": 11124224
+      "daemon": 19265024,
+      "tui": 7003648,
+      "fcode": 17169408,
+      "mcp": 11123712
     },
     "internal": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "workspace": "<isolated-ntfs-workspace>",
       "results": [
         {
           "name": "hash_read_20k_lines",
-          "value": 1.2812,
+          "value": 1.7432,
           "unit": "ms"
         },
         {
           "name": "hash_edit_200_atomic",
-          "value": 4.4439,
+          "value": 5.9312000000000005,
           "unit": "ms"
         },
         {
           "name": "hash_edit_throughput",
-          "value": 45005.51317536399,
+          "value": 33719.98920960345,
           "unit": "edits/s"
         },
         {
           "name": "repo_search_median",
-          "value": 1.3123,
+          "value": 2.0593999999999997,
           "unit": "ms"
         }
       ]
     },
     "reproduction": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts\\bench-compare-windows.ps1 -BinDir target\\release -OutPath benchmarks\\results-windows.json",
     "notes": [
-      "Windows process peak working set is reported per version/help probe in an isolated temp USERPROFILE.",
-      "Competitors are measured live; absent tools are marked installed:false.",
+      "fcode and every installed CLI competitor run in the same job in an isolated temporary USERPROFILE/APPDATA.",
+      "Absent competitors are recorded honestly as installed:false with status install_failed or not_installed.",
+      "warm_startup uses 3 warmups and 10 runs; cold_startup uses no warmup and 5 runs.",
+      "Windows process peak working set is reported per version/help probe; npm shims resolve to the real runtime entry point and thin launcher stubs are sampled across their child process tree. It is not a daemon idle RSS.",
       "Run on GitHub-hosted standard runners; no local hardware identifiers are recorded."
     ]
   },
-  "source_run": "https://github.com/ftooling/fcode/actions/runs/50414053062"
+  "source_run": "https://github.com/ftooling/fcode/actions/runs/50552398228"
 }

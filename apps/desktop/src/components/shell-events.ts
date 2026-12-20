@@ -2,26 +2,28 @@
 // Copyright (C) 2026 Furkan Köykıran
 //! Shell event wiring: mode/repo/env pickers, sidebar tabs, inspector,
 //! workspace, model, palette, terminal and global shortcuts.
-import { apiDelete, apiGet, apiPost, apiPut } from "../api/client";
+import { apiDelete, apiPost } from "../api/client";
 import type { ApprovalDecision } from "./approval";
 import { extractArtifactsFromMarkdown } from "./artifacts-panel";
 import { bindChatInteractions } from "./chat";
 import { closeCommandPalette, openCommandPalette, renderCommandPalette, runPaletteSelection } from "./command-palette";
+import { bindContextMenus, openProjectContextMenu, openSessionContextMenu } from "./context-menus";
 import { renderModelMenuMarkup } from "./composer";
 import { bindModalInteractions, handleSharedFormSubmit, handleSharedShellAction, openWizardDialog, renderInspectorView } from "./inspector-and-admin";
-import { closeModal, showCloneRepoModal, showConfirmModal, showManualPathModal, showModal, showNewWorktreeModal, showSessionRenameModal, showSwarmModal } from "./modals";
+import { applyMcpAuthVisibility, openConfigTarget, openRawConfigModal, selectMcpTab } from "./raw-config";
+import { closeModal, showCloneRepoModal, showConfirmModal, showManualPathModal, showModal, showNewWorktreeModal, showRenameSessionModal, showSwarmModal } from "./modals";
 import { switchTerminalTab, toggleTerminal } from "./terminal";
 import { handleStarterPrompt } from "./welcome";
 import { openImporterModal } from "./importer-modal";
 import { bindSessionInfoEvents, toggleSessionInfo } from "./session-info";
 import { t } from "../i18n";
-import { displayWorkspacePath, escapeHtml, type Json } from "../lib/format";
+import { cleanSessionTitle, displayWorkspacePath, escapeHtml, type Json } from "../lib/format";
 import { THEME_OPTIONS, type ThemeId } from "../lib/themes";
 import { bindGlobalKeymap } from "../shortcuts/keymap";
-import { applyUpdate, fetchEnvironments, fetchUpdateStatus, loadExtensions, loadMemory, loadProvidersManage, loadTelemetrySummary, newDraft, openWorkspace, patchSettings, pickWorkspace, refreshCatalog, refreshMcp, deleteSession, renameSession, resolveApproval, revertEdit, selectEnvironment, selectRepo, sendPrompt, startSwarm, stopTurn, switchLocale, switchModel, switchSession, updateDiagnostics } from "../state/actions";
+import { applyUpdate, fetchEnvironments, fetchUpdateStatus, loadExtensions, loadMemory, loadProvidersManage, loadTelemetrySummary, newDraft, openWorkspace, patchSettings, pickWorkspace, refreshCatalog, refreshMcp, renameSession, resolveApproval, revertEdit, selectEnvironment, selectRepo, sendPrompt, startSwarm, stopTurn, switchLocale, switchModel, switchSession, updateDiagnostics } from "../state/actions";
 import { collapsedProjects, state, togglePinnedWorkspace } from "../state/store";
 import { PERMISSION_MODES, SETTINGS_SECTIONS, type PermissionMode, type ReasoningEffort, type SettingsSection } from "../state/types";
-import { $, applyTheme, renderArtifactsDrawer, renderChat, renderModeMenu, renderModelButton, renderSidePanel, renderWorkspaceTabs, setInspector, toast } from "./shell-chrome";
+import { $, applyTheme, renderArtifactsDrawer, renderChat, renderModeMenu, renderModelButton, renderSidePanel, renderUpdatePill, renderWorkspaceTabs, setInspector, toast } from "./shell-chrome";
 import { bindComposerEvents } from "./shell-composer";
 import { closeAllFloatingSurfaces, closeFloatingSurface, openFloatingSurface } from "../ui/floating";
 import { mountSearchablePicker } from "../ui/picker";
@@ -38,7 +40,7 @@ function openModeMenu(): void {
   const anchor = $("#permission-pill");
   menu.hidden = false;
   anchor.setAttribute("aria-expanded", "true");
-  openFloatingSurface({ anchor, surface: menu, placement: "bottom-end", margin: 8, onClose: () => { anchor.setAttribute("aria-expanded", "false"); } });
+  openFloatingSurface({ anchor, surface: menu, placement: "bottom-end", margin: 8, onClose: () => { menu.hidden = true; anchor.setAttribute("aria-expanded", "false"); } });
   menu.querySelector<HTMLElement>(".mode-option.active")?.focus();
 }
 function applyPermissionMode(mode: PermissionMode): void {
@@ -88,8 +90,6 @@ function bindRepoPicker(): void {
     if (state.discoveredRepos.length === 0) { openDiff(); return; }
     const menu = $("#repo-menu");
     if (!menu.hidden) { closeFloatingSurface(menu, false); return; }
-    menu.hidden = false;
-    openFloatingSurface({ anchor, surface: menu, placement, margin: 8 });
     const repos = state.discoveredRepos;
     const selected = repos.find((repo) => repo.path === state.selectedRepoPath) ?? repos.find((repo) => repo.is_root) ?? repos[0];
     mountSearchablePicker(menu, {
@@ -112,6 +112,8 @@ function bindRepoPicker(): void {
       },
       onEscape: () => { menu.hidden = true; closeAllFloatingSurfaces(); anchor.focus(); },
     });
+    menu.hidden = false;
+    openFloatingSurface({ anchor, surface: menu, placement, margin: 8, onClose: () => { menu.hidden = true; } });
     menu.querySelector<HTMLInputElement>("[data-picker-search]")?.focus();
   };
   document.querySelector("#branch")?.addEventListener("click", (e) => toggle(e.currentTarget as HTMLElement, "bottom-start"));
@@ -125,21 +127,10 @@ function bindEnvPicker(): void {
   );
   const menu = $("#env-menu");
   const show = (anchor: HTMLElement) => {
-    menu.hidden = false;
     const envs = [...state.discoveredEnvironments];
     if (!envs.some((env) => env.id === "local" || env.kind === "local")) {
       envs.unshift({ id: "local", name: t("env.local"), kind: "local", source: "local" });
     }
-    for (const node of anchors) node.setAttribute("aria-expanded", "true");
-    openFloatingSurface({
-      anchor,
-      surface: menu,
-      placement: "top-start",
-      margin: 8,
-      onClose: () => {
-        for (const node of anchors) node.setAttribute("aria-expanded", "false");
-      },
-    });
     mountSearchablePicker(menu, {
       title: t("env.pickerTitle"),
       searchPlaceholder: "Search environments…",
@@ -149,6 +140,18 @@ function bindEnvPicker(): void {
       }),
       onSelect: (item) => { void selectEnvironment(item.id); menu.hidden = true; closeAllFloatingSurfaces(); },
       onEscape: () => { menu.hidden = true; closeAllFloatingSurfaces(); anchor.focus(); },
+    });
+    menu.hidden = false;
+    for (const node of anchors) node.setAttribute("aria-expanded", "true");
+    openFloatingSurface({
+      anchor,
+      surface: menu,
+      placement: "top-start",
+      margin: 8,
+      onClose: () => {
+        menu.hidden = true;
+        for (const node of anchors) node.setAttribute("aria-expanded", "false");
+      },
     });
     menu.querySelector<HTMLInputElement>("[data-picker-search]")?.focus();
   };
@@ -168,6 +171,20 @@ function bindEnvPicker(): void {
     });
   }
 }
+export function openRenameSessionDialog(sessionId?: string): void {
+  const target = (sessionId ?? state.session ?? "").trim();
+  if (!target) {
+    toast(t("session.renameNoSession"));
+    return;
+  }
+  const row = state.sessions.find((item) => item.id === target);
+  const initial = target === state.session ? state.title : (row?.title ?? state.title);
+  showRenameSessionModal({
+    initialTitle: cleanSessionTitle(initial),
+    onRename: (title) => renameSession(title, target),
+  });
+}
+
 function bindSidebarTabs(showShellView: (view: ShellView) => void): void {
   $("#side-tabs").addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
@@ -201,11 +218,10 @@ function bindModelPicker(): void {
 
   button.addEventListener("click", () => {
     if (!menu.hidden) { closeFloatingSurface(menu, false); button.setAttribute("aria-expanded", "false"); return; }
-    menu.hidden = false;
-    button.setAttribute("aria-expanded", "true");
-    openFloatingSurface({ anchor: button, surface: menu, placement: "top-start", margin: 8, onClose: () => button.setAttribute("aria-expanded", "false") });
     list.innerHTML = renderModelMenuMarkup(state);
     search.value = "";
+    button.setAttribute("aria-expanded", "true");
+    openFloatingSurface({ anchor: button, surface: menu, placement: "top-start", margin: 8, maxHeight: 360, onClose: () => { menu.hidden = true; button.setAttribute("aria-expanded", "false"); } });
     search.focus();
   });
   search.addEventListener("input", () => { list.innerHTML = renderModelMenuMarkup(state, search.value); });
@@ -256,17 +272,14 @@ function bindModelPicker(): void {
     if (model) { closeFloatingSurface(menu, false); closeAllFloatingSurfaces(); void switchModel(model); }
   });
 }
-function bindWorkspaceChrome(): void {
-  $("#new-session").addEventListener("click", newDraft);
+function bindWorkspaceChrome(showShellView: (view: ShellView) => void): void {
+  $("#new-session").addEventListener("click", () => { showShellView("chat"); newDraft(); });
   $("#workspace-open").addEventListener("click", () => void pickWorkspace());
   $("#tree-open").addEventListener("click", () => void pickWorkspace());
   $("#deck-workspace").addEventListener("click", () => void pickWorkspace());
   const wsButton = $("#workspace-menu-button");
   const wsMenu = $("#workspace-menu");
   const openWs = () => {
-    wsMenu.hidden = false;
-    wsButton.setAttribute("aria-expanded", "true");
-    openFloatingSurface({ anchor: wsButton, surface: wsMenu, placement: "bottom-start", margin: 8, onClose: () => wsButton.setAttribute("aria-expanded", "false") });
     mountSearchablePicker(wsMenu, {
       title: t("workspace.switcher.title"),
       searchPlaceholder: t("workspace.switcher.search") || "Search workspaces…",
@@ -286,6 +299,9 @@ function bindWorkspaceChrome(): void {
       onSelect: (item) => { wsMenu.hidden = true; closeAllFloatingSurfaces(); void openWorkspace(item.id); },
       onEscape: () => { wsMenu.hidden = true; closeAllFloatingSurfaces(); wsButton.focus(); },
     });
+    wsMenu.hidden = false;
+    wsButton.setAttribute("aria-expanded", "true");
+    openFloatingSurface({ anchor: wsButton, surface: wsMenu, placement: "bottom-start", margin: 8, maxHeight: 360, onClose: () => { wsMenu.hidden = true; wsButton.setAttribute("aria-expanded", "false"); } });
     wsMenu.querySelector<HTMLInputElement>("[data-picker-search]")?.focus();
   };
   wsButton.addEventListener("click", () => { if (wsMenu.hidden) openWs(); else closeFloatingSurface(wsMenu, false); });
@@ -303,31 +319,41 @@ function bindWorkspaceChrome(): void {
     const path = (event.target as HTMLElement).closest<HTMLElement>("[data-workspace]")?.dataset.workspace;
     if (path) void openWorkspace(path);
   });
+  $("#session-title").addEventListener("click", () => openRenameSessionDialog());
+  $("#session-title").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    openRenameSessionDialog();
+  });
   $("#project-tree").addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
-    const manage = target.closest<HTMLElement>("[data-session-id]");
-    if (manage?.classList.contains("session-rename")) {
-      const id = manage.dataset.sessionId ?? "";
-      const row = state.sessions.find((item) => item.id === id);
-      closeAllFloatingSurfaces();
-      showSessionRenameModal(row?.title ?? "", (title) =>
-        renameSession(id, title).then(() => renderSidePanel()).catch((error) => toast(String(error))));
+    const renameId = target.closest<HTMLElement>("[data-session-rename]")?.dataset.sessionRename;
+    if (renameId) {
+      event.stopPropagation();
+      openRenameSessionDialog(renameId);
       return;
     }
-    if (manage?.classList.contains("session-delete")) {
-      const id = manage.dataset.sessionId ?? "";
-      const row = state.sessions.find((item) => item.id === id);
-      closeAllFloatingSurfaces();
-      showConfirmModal({
-        title: t("session.delete"),
-        message: t("session.delete.confirm", { title: row?.title ?? id }),
-        confirmLabel: t("common.delete"),
-        onError: (error) => toast(String(error)),
-        onConfirm: async () => {
-          await deleteSession(id);
-          renderSidePanel();
-        },
-      });
+    const sessionMenuId = target.closest<HTMLElement>("[data-session-menu]")?.dataset.sessionMenu;
+    if (sessionMenuId) {
+      event.stopPropagation();
+      openSessionContextMenu(sessionMenuId, target.closest<HTMLElement>("[data-session-menu]"));
+      return;
+    }
+    const projectNew = target.closest<HTMLElement>("[data-project-new-session]")?.dataset.projectNewSession;
+    if (projectNew) {
+      event.stopPropagation();
+      if (projectNew !== state.cwd) {
+        void openWorkspace(projectNew).then(() => { showShellView("chat"); newDraft(); });
+      } else {
+        showShellView("chat");
+        newDraft();
+      }
+      return;
+    }
+    const projectMenuPath = target.closest<HTMLElement>("[data-project-menu]")?.dataset.projectMenu;
+    if (projectMenuPath) {
+      event.stopPropagation();
+      openProjectContextMenu(projectMenuPath, target.closest<HTMLElement>("[data-project-menu]"));
       return;
     }
     const session = target.closest<HTMLElement>("[data-tree-session]")?.dataset.treeSession;
@@ -335,6 +361,7 @@ function bindWorkspaceChrome(): void {
     const project = target.closest<HTMLElement>("[data-tree-project]")?.dataset.treeProject;
     if (!project) return;
     if (project !== state.cwd) { void openWorkspace(project); return; }
+    showShellView("chat");
     if (collapsedProjects.has(project)) collapsedProjects.delete(project); else collapsedProjects.add(project);
     renderChat();
   });
@@ -408,6 +435,25 @@ function bindInspectorChrome(): void {
   });
 }
 function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
+  const updatePill = document.querySelector<HTMLButtonElement>("#update-pill");
+  updatePill?.addEventListener("click", async () => {
+    if (state.updateReady) {
+      const staged = state.updateStagedPath;
+      if (staged) {
+        try {
+          const { installStagedUpdate } = await import("../api/client");
+          const installed = await installStagedUpdate(staged);
+          if (installed) toast(t("updater.installing"));
+          else toast(t("updater.installerOpened"));
+        } catch (error) {
+          toast(`update install failed: ${String(error)}`);
+        }
+      }
+      return;
+    }
+    await applyUpdate();
+    renderUpdatePill();
+  });
   $("#sidebar-toggle").addEventListener("click", toggleSidebar);
   $("#reasoning-pill").addEventListener("click", cycleReasoning);
   $("#theme-toggle").addEventListener("click", () => {
@@ -462,6 +508,31 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
   mainViews.addEventListener("click", async (event) => {
     try {
     const target = event.target as HTMLElement;
+    const mcpTab = target.closest<HTMLElement>("[data-mcp-tab]")?.dataset.mcpTab;
+    if (mcpTab) {
+      selectMcpTab(target.closest<HTMLFormElement>("form"), mcpTab);
+      return;
+    }
+    const pluginsTab = target.closest<HTMLElement>("[data-plugins-tab]")?.dataset.pluginsTab;
+    if (pluginsTab === "plugins" || pluginsTab === "skills") {
+      state.pluginsTab = pluginsTab;
+      rerenderActive();
+      return;
+    }
+    const skillToggle = target.closest<HTMLElement>("[data-skill-toggle]");
+    if (skillToggle) {
+      const name = skillToggle.dataset.skillName ?? "";
+      if (name) {
+        await apiPost(`/api/v1/skills/${encodeURIComponent(name)}/toggle`, {
+          enabled: skillToggle.dataset.enabled !== "1",
+          cwd: state.cwd,
+        });
+        await loadExtensions();
+        toast(t("skills.toggled"));
+        rerenderActive();
+      }
+      return;
+    }
     const actionEl = target.closest<HTMLElement>("[data-action]");
     const action = actionEl?.dataset.action;
 
@@ -555,7 +626,7 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
     if (tabBtn && SETTINGS_SECTIONS.includes(tabBtn as SettingsSection)) {
       state.settingsSection = tabBtn as SettingsSection;
       if (tabBtn === "telemetry") await loadTelemetrySummary();
-      if (tabBtn === "plugins") await loadExtensions();
+      if (tabBtn === "plugins" || tabBtn === "skills") await loadExtensions();
       if (tabBtn === "providers") await loadProvidersManage();
       rerenderActive();
       return;
@@ -563,10 +634,6 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
     const wizardPreset = target.closest<HTMLElement>("[data-wizard-preset]")?.dataset.wizardPreset;
     if (wizardPreset) {
       openWizardDialog(wizardPreset);
-      return;
-    }
-    if (action === "open-provider-wizard") {
-      openWizardDialog();
       return;
     }
     if (action === "delete-provider") {
@@ -640,30 +707,34 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
       return;
     }
     if (action === "open-raw-config") {
-      const kind = target.closest<HTMLElement>("[data-config-kind]")?.dataset.configKind ?? "mcp";
-      const raw = await apiGet<Json>(`/api/v1/config/raw?kind=${encodeURIComponent(kind)}`);
-      const content = String(raw.content ?? raw.text ?? JSON.stringify(raw, null, 2));
-      const path = String(raw.path ?? kind);
-      showModal(`<h2>Raw Config · ${escapeHtml(path)}</h2><p class="hint">${escapeHtml(path)}</p><textarea id="raw-config-editor" rows="18" style="width:100%;min-height:320px;font-family:var(--mono);font-size:12px">${escapeHtml(content)}</textarea><div id="raw-config-error" class="hint" style="color:var(--danger);min-height:1.2em"></div><div class="modal-actions"><button class="ghost-button" data-close-modal="1">Cancel</button><button class="primary-button" id="raw-config-save" data-config-kind="${escapeHtml(kind)}">Save</button></div>`, true);
-      document.querySelector("#raw-config-save")?.addEventListener("click", async () => {
-        const editor = document.querySelector<HTMLTextAreaElement>("#raw-config-editor");
-        const err = document.querySelector<HTMLElement>("#raw-config-error");
-        if (!editor) return;
-        try {
-          await apiPut("/api/v1/config/raw", { kind, content: editor.value, path });
-          toast("config saved");
-          closeModal();
-          if (kind === "mcp") await refreshMcp();
-          if (kind === "plugins") await loadExtensions();
-          if (kind === "providers") await loadProvidersManage();
-          rerenderActive();
-        } catch (e) {
-          if (err) err.textContent = String(e);
-        }
-      });
+      const kind = actionEl?.dataset.configKind ?? target.closest<HTMLElement>("[data-config-kind]")?.dataset.configKind ?? "mcp";
+      await openRawConfigModal(kind, toast);
+      return;
+    }
+    if (action === "open-config-folder") {
+      const kind = actionEl?.dataset.configKind ?? target.closest<HTMLElement>("[data-config-kind]")?.dataset.configKind ?? "mcp";
+      const scope = actionEl?.dataset.configScope ?? "global";
+      const targetKind = kind === "mcp"
+        ? "mcp_folder"
+        : kind === "skills"
+          ? (scope === "workspace" ? "skills_workspace" : "skills_global")
+          : kind === "plugins"
+            ? (scope === "workspace" ? "plugins_workspace" : "plugins_global")
+            : kind;
+      await openConfigTarget(targetKind, toast, { cwd: state.cwd });
       return;
     }
     if (action === "refresh-memory") { await loadMemory(); rerenderActive(); return; }
+    if (action === "memory-delete") {
+      const id = actionEl?.dataset.id ?? "";
+      if (id) {
+        await apiDelete(`/api/v1/memory/${encodeURIComponent(id)}`);
+        await loadMemory();
+        toast(t("memory.deleted"));
+        rerenderActive();
+      }
+      return;
+    }
     if (action === "open-provider-wizard") {
       const providerId = target.closest<HTMLElement>("[data-provider-id]")?.dataset.providerId;
       await loadProvidersManage();
@@ -684,6 +755,11 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
     const target = event.target as HTMLElement;
     if (target.matches("[data-models-search]")) {
       state.modelCatalogFilter = (target as HTMLInputElement).value;
+      rerenderActivePreservingInput(target as HTMLInputElement);
+      return;
+    }
+    if (target.matches("[data-memory-search]")) {
+      state.memoryFilter = (target as HTMLInputElement).value;
       rerenderActivePreservingInput(target as HTMLInputElement);
       return;
     }
@@ -741,22 +817,8 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
         }
         return;
       }
-      if (target.matches("#mcp-transport, [data-mcp-transport]")) {
-        const form = target.closest("form");
-        const val = (target as HTMLSelectElement).value;
-        form?.querySelectorAll<HTMLElement>("[data-mcp-fields]").forEach((el) => {
-          const mode = el.dataset.mcpFields;
-          el.hidden = mode === "stdio" ? val !== "stdio" : val === "stdio";
-        });
-        return;
-      }
       if (target.matches("#mcp-auth-mode, [data-mcp-auth-mode]")) {
-        const form = target.closest("form");
-        const val = (target as HTMLSelectElement).value;
-        const bearer = form?.querySelector<HTMLElement>("#mcp-bearer-token")?.closest("label,div,input") as HTMLElement | null;
-        const headers = form?.querySelector<HTMLElement>("#mcp-headers") as HTMLElement | null;
-        if (bearer) bearer.hidden = val !== "bearer";
-        if (headers) headers.hidden = val !== "headers";
+        applyMcpAuthVisibility(target.closest<HTMLFormElement>("form"));
         return;
       }
     } catch (error) {
@@ -769,6 +831,7 @@ function bindUtilityChrome(showShellView: (view: ShellView) => void): void {
       if (
         form.id.startsWith("automation-studio-nl-form") ||
         form.id === "plugin-create-form" ||
+        form.id === "skill-create-form" ||
         form.id === "telemetry-otlp-form" ||
         form.id === "memory-search-form" ||
         form.id === "memory-remember-form" ||
@@ -803,12 +866,13 @@ function bindSessionInfoChrome(): void {
 }
 export function bindEvents(showShellView: (view: ShellView) => void = () => {}): void {
   bindComposerEvents({ onCyclePermission: cyclePermission });
+  bindContextMenus({ openRenameSessionDialog });
   bindModePicker();
   bindRepoPicker();
   bindEnvPicker();
   bindSidebarTabs(showShellView);
   bindModelPicker();
-  bindWorkspaceChrome();
+  bindWorkspaceChrome(showShellView);
   bindChatChrome(showShellView);
   bindInspectorChrome();
   bindUtilityChrome(showShellView);

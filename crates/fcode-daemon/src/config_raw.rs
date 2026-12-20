@@ -5,9 +5,9 @@
 //!
 //! Exactly three kinds are exposed:
 //!
-//! * `mcp` — `mcp.json` (the live MCP registry the `/api/v1/mcp` routes use),
-//! * `plugins` — `plugins.json` (built-in plugin and skill toggles),
-//! * `providers` — `providers.toml` (the provider pool file).
+//! * `mcp`: `mcp.json` (the live MCP registry the `/api/v1/mcp` routes use),
+//! * `plugins`: `plugins.json` (built-in plugin and skill toggles),
+//! * `providers`: `providers.toml` (the provider pool file).
 //!
 //! The kind is a strict allowlist ([`ConfigKind`]): user input never takes part
 //! in path construction, so there is no traversal surface and unknown kinds are
@@ -371,6 +371,7 @@ async fn raw_put(
             message,
         ));
     }
+    let _plugins_guard = (kind == ConfigKind::Plugins).then(crate::extensions::lock_plugins_json);
     let bytes = body.content.len();
     atomic_write(roots.file_for(kind), &body.content)
         .map_err(|message| api_error(StatusCode::INTERNAL_SERVER_ERROR, "config_write", message))?;

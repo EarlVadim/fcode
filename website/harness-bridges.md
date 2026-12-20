@@ -7,7 +7,7 @@ boundary.
 
 ## Status
 
-The bridge contract is operational in v1.0.1. `fcode mcp bridges` prints the
+The bridge contract is operational in v1.0.2. `fcode mcp bridges` prints the
 current status:
 
 | Bridge | Harness | Status |
@@ -17,7 +17,7 @@ current status:
 | `claude-bridge` | Claude Code | installed |
 
 Bridges are stdio-based MCP servers that respect the fcode journal and approval
-forwarding. No bridge binary is fabricated or downloaded implicitly — they must
+forwarding. No bridge binary is fabricated or downloaded implicitly: they must
 be staged locally or installed via `fcode mcp install --manifest`.
 
 ## Native presets (available now)

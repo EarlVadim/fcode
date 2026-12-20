@@ -218,29 +218,71 @@ export function closeModal(): void {
 
 export function showHelpModal(): void {
   showModal(`
-    <h2>${escapeHtml(t("nav.sessions"))} &amp; Commands</h2>
+    <h2>${escapeHtml(t("modal.helpTitle"))}</h2>
     <p>${escapeHtml(t("welcome.heroSubtitle"))}</p>
     <div class="memory-item"><div class="content">
       <code>/help</code> · command guide<br/>
-      <code>/plan</code> · <code>/ask</code> · <code>/auto</code> · <code>/swarm</code> · mode switch<br/>
-      <code>/automations</code> · natural-language automation planner<br/>
-      <code>/providers</code> · multi-key provider wizard<br/>
-      <code>/plugins</code> · Cordis plugin manager<br/>
-      <code>/usage</code> · local telemetry dashboard<br/>
-      <code>/language en|tr</code> · switch interface language<br/>
-      <code>/memory &lt;text&gt;</code> · remember in semantic store<br/>
-      <code>/undo</code> · revert last checkpointed edit
+      <code>/plan</code> · <code>/ask</code> · <code>/auto</code> · <code>/swarm</code> · ${escapeHtml(t("modal.helpCmdPlan"))}<br/>
+      <code>/automations</code> · ${escapeHtml(t("modal.helpCmdAutomations"))}<br/>
+      <code>/providers</code> · ${escapeHtml(t("modal.helpCmdProviders"))}<br/>
+      <code>/plugins</code> · ${escapeHtml(t("modal.helpCmdPlugins"))}<br/>
+      <code>/usage</code> · ${escapeHtml(t("modal.helpCmdUsage"))}<br/>
+      <code>/language en|tr</code> · ${escapeHtml(t("modal.helpCmdLanguage"))}<br/>
+      <code>/memory &lt;text&gt;</code> · ${escapeHtml(t("modal.helpCmdMemory"))}<br/>
+      <code>/undo</code> · ${escapeHtml(t("modal.helpCmdUndo"))}
     </div></div>
     <div class="modal-actions"><button class="primary-button" data-close-modal="1">${escapeHtml(t("common.close"))}</button></div>
   `);
 }
 
+export function showRenameSessionModal(options: {
+  initialTitle: string;
+  onRename: (title: string) => Promise<boolean>;
+}): void {
+  showModal(`
+    <h2>${escapeHtml(t("session.renameTitle"))}</h2>
+    <form id="rename-session-form">
+      <label for="rename-session-input">${escapeHtml(t("session.renameLabel"))}</label>
+      <input id="rename-session-input" type="text" maxlength="100" autocomplete="off" value="${escapeHtml(options.initialTitle)}" placeholder="${escapeHtml(t("session.renamePlaceholder"))}" />
+      <div id="rename-session-error" class="hint" style="color:var(--danger);min-height:1.2em"></div>
+      <div class="modal-actions">
+        <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
+        <button class="primary-button" type="submit">${escapeHtml(t("session.renameSave"))}</button>
+      </div>
+    </form>`);
+  const input = document.querySelector<HTMLInputElement>("#rename-session-input");
+  if (input) {
+    input.focus();
+    input.select();
+  }
+  $("#rename-session-form")?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const field = document.querySelector<HTMLInputElement>("#rename-session-input");
+    const errorEl = document.querySelector<HTMLElement>("#rename-session-error");
+    const value = field?.value.trim() ?? "";
+    if (!value) {
+      if (errorEl) errorEl.textContent = t("session.renameEmpty");
+      field?.focus();
+      return;
+    }
+    const submit = document.querySelector<HTMLButtonElement>("#rename-session-form button[type='submit']");
+    if (submit) submit.disabled = true;
+    try {
+      const ok = await options.onRename(value);
+      if (ok) closeTopDialog();
+      else if (errorEl) errorEl.textContent = t("session.renameFailed");
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+}
+
 export function showManualPathModal(onOpen: (path: string) => Promise<void>): void {
   showModal(`
     <h2>${escapeHtml(t("workspace.switcher.title"))}</h2>
-    <p>Enter an absolute workspace path.</p>
+    <p>${escapeHtml(t("modal.manualPathDesc"))}</p>
     <form id="manual-path-form">
-      <label for="manual-path-input">Folder path</label>
+      <label for="manual-path-input">${escapeHtml(t("modal.folderPath"))}</label>
       <input id="manual-path-input" value="${escapeHtml(state.cwd)}" />
       <div class="modal-actions">
         <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
@@ -282,16 +324,16 @@ export function showCloneRepoModal(
   onNotify: (msg: string) => void,
 ): void {
   showModal(`
-    <h2>Clone Git repository</h2>
-    <p>Uses local git (no credential bypass) and opens the cloned folder cleanly.</p>
+    <h2>${escapeHtml(t("modal.cloneTitle"))}</h2>
+    <p>${escapeHtml(t("modal.cloneDesc"))}</p>
     <form id="clone-repo-form">
-      <label for="clone-url">Repository URL</label>
+      <label for="clone-url">${escapeHtml(t("modal.cloneUrl"))}</label>
       <input id="clone-url" placeholder="https://github.com/org/repo.git" />
-      <label for="clone-dest">Destination folder</label>
+      <label for="clone-dest">${escapeHtml(t("modal.cloneDest"))}</label>
       <input id="clone-dest" value="${escapeHtml(state.cwd ? `${state.cwd}/../repo` : "")}" />
       <div class="modal-actions">
         <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
-        <button class="primary-button" type="submit">Clone</button>
+        <button class="primary-button" type="submit">${escapeHtml(t("modal.cloneButton"))}</button>
       </div>
     </form>`);
   $("#clone-repo-form").addEventListener("submit", async (event) => {
@@ -303,9 +345,9 @@ export function showCloneRepoModal(
       const res = await apiPost<Json>("/api/v1/workspaces/clone", { url, path: dest });
       closeModal();
       await onOpen(String(res.path ?? dest));
-      onNotify("Repository cloned");
+      onNotify(t("modal.cloned"));
     } catch (error) {
-      onNotify(`Clone failed: ${String(error)}`);
+      onNotify(t("modal.cloneFailed", { error: String(error) }));
     }
   });
 }
@@ -315,16 +357,16 @@ export function showNewWorktreeModal(
   onNotify: (msg: string) => void,
 ): void {
   showModal(`
-    <h2>Create Git worktree</h2>
-    <p>Branches cleanly from the current workspace into an isolated directory.</p>
+    <h2>${escapeHtml(t("modal.worktreeTitle"))}</h2>
+    <p>${escapeHtml(t("modal.worktreeDesc"))}</p>
     <form id="worktree-form">
-      <label for="worktree-branch">Branch name</label>
+      <label for="worktree-branch">${escapeHtml(t("modal.worktreeBranch"))}</label>
       <input id="worktree-branch" placeholder="feat/my-task" />
-      <label for="worktree-path">Target path</label>
+      <label for="worktree-path">${escapeHtml(t("modal.worktreePath"))}</label>
       <input id="worktree-path" value="${escapeHtml(state.cwd ? `${state.cwd}-wt` : "")}" />
       <div class="modal-actions">
         <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
-        <button class="primary-button" type="submit">Create worktree</button>
+        <button class="primary-button" type="submit">${escapeHtml(t("modal.worktreeButton"))}</button>
       </div>
     </form>`);
   $("#worktree-form").addEventListener("submit", async (event) => {
@@ -336,9 +378,9 @@ export function showNewWorktreeModal(
       const res = await apiPost<Json>("/api/v1/workspaces/worktree", { cwd: state.cwd, branch, path });
       closeModal();
       await onOpen(String(res.path ?? path));
-      onNotify(`Worktree ready on ${branch}`);
+      onNotify(t("modal.worktreeReady", { branch }));
     } catch (error) {
-      onNotify(`Worktree failed: ${String(error)}`);
+      onNotify(t("modal.worktreeFailed", { error: String(error) }));
     }
   });
 }
@@ -348,8 +390,8 @@ export function showSwarmModal(onStart: (goal: string) => Promise<void>): void {
     <h2>${escapeHtml(t("swarm.start"))}</h2>
     <p>${escapeHtml(t("settings.swarmAutoDesc"))} (${escapeHtml(state.orchestratorMode)})</p>
     <form id="swarm-modal-form">
-      <label for="swarm-goal-input">Mission goal</label>
-      <textarea id="swarm-goal-input" rows="3" placeholder="Audit auth module, write regression tests, and summarize findings."></textarea>
+      <label for="swarm-goal-input">${escapeHtml(t("modal.missionGoal"))}</label>
+      <textarea id="swarm-goal-input" rows="3" placeholder="${escapeHtml(t("modal.missionPlaceholder"))}"></textarea>
       <div class="modal-actions">
         <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
         <button class="primary-button" type="submit">${escapeHtml(t("swarm.start"))}</button>

@@ -360,7 +360,7 @@ fn asset_matches_platform(name: &str) -> bool {
 
 fn asset_is_checksums(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    lower == "sha256sums" || lower.ends_with(".sha256")
+    lower == "sha256sums" || lower == "sha256sums.txt" || lower.ends_with(".sha256")
 }
 
 fn summarize_notes(body: &str) -> Option<String> {
@@ -887,6 +887,14 @@ mod tests {
     }
 
     #[test]
+    fn checksum_asset_names_accept_sum_txt_and_sha256_suffixes() {
+        assert!(asset_is_checksums("SHA256SUMS"));
+        assert!(asset_is_checksums("SHA256SUMS.txt"));
+        assert!(asset_is_checksums("fcode-linux.sha256"));
+        assert!(!asset_is_checksums("fcode_1.0.2_x64-setup.exe"));
+    }
+
+    #[test]
     fn checksum_parsing_handles_markers_and_paths() {
         let digest = sha256_hex(b"fake-update-payload");
         let other = sha256_hex(b"other");
@@ -1063,7 +1071,7 @@ mod tests {
             api_base: "https://api.github.com".to_string(),
             disabled: false,
             cache_path: dir.path().join("update-check.json"),
-            current_version: "1.4.0".to_string(),
+            current_version: "1.0.2".to_string(),
         };
         assert!(validate_updater_url(&config, "https://objects.githubusercontent.com/a/b").is_ok());
         assert!(validate_updater_url(&config, "http://127.0.0.1:9999/evil.exe").is_err());

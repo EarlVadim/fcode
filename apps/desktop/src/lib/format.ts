@@ -34,6 +34,27 @@ export function workspaceName(path: string): string {
   return parts.at(-1) ?? path;
 }
 
+const UNTITLED_SESSION_TITLES = new Set(["new session", "yeni oturum"]);
+const RAW_UUID_SESSION_TITLE = /^[0-9a-f]{8}(?:-[0-9a-f]{1,12}){0,4}-?$/i;
+const LEGACY_SESSION_PREFIX = /^desktop\s*·\s*/i;
+
+/** Reduce a stored session title to a clean human title (empty when untitled). */
+export function cleanSessionTitle(title: string | null | undefined): string {
+  const cleaned = String(title ?? "").trim().replace(LEGACY_SESSION_PREFIX, "").trim();
+  if (!cleaned || RAW_UUID_SESSION_TITLE.test(cleaned)) return "";
+  if (UNTITLED_SESSION_TITLES.has(cleaned.toLowerCase())) return "";
+  return cleaned;
+}
+
+/** Display title for session chrome; empty/placeholder/UUID titles use the caller's untitled label. */
+export function sessionDisplayTitle(
+  title: string | null | undefined,
+  _cwd = "",
+  untitledLabel = "New session",
+): string {
+  return cleanSessionTitle(title) || untitledLabel;
+}
+
 /**
  * Strip Windows extended-length prefixes from a workspace path for display.
  *

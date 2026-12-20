@@ -30,7 +30,7 @@ use ratatui::layout::Rect;
 use serde_json::Value;
 
 const HELP: &str = "\
-fcode-tui — live Ratatui client
+fcode-tui: live Ratatui client
 
 USAGE:
     fcode-tui [OPTIONS]
@@ -317,6 +317,18 @@ fn event_loop(
                 .map_err(|error| error.to_string())?;
         }
         while let Ok(event) = rx.try_recv() {
+            if let UiEvent::PromptReady { text } = event {
+                if state.pending {
+                    let position = state.queue_followup(text);
+                    state.set_status(format!(
+                        "queued follow-up #{position} · /steer to send now · /queue clear to drop"
+                    ));
+                } else {
+                    submit_text(state, runtime, client, tx, active_session, text);
+                }
+                generation.store(state.selection_generation, Ordering::SeqCst);
+                continue;
+            }
             let turn_completed = matches!(&event, UiEvent::PromptDone { ok: true, .. });
             apply_ui_event(state, event, active_session);
             // Drain follow-ups only after a turn completes normally. A user
@@ -422,9 +434,27 @@ pub(super) fn apply_ui_event(
             state.plugins_rows = rows;
             state.open_mode(Mode::Plugins);
         }
+        UiEvent::Skills(rows) => {
+            state.skills_rows = rows;
+            state.open_mode(Mode::Skills);
+        }
         UiEvent::Usage(rows) => {
             state.usage_rows = rows;
             state.open_mode(Mode::Usage);
+        }
+        UiEvent::Files(files) => {
+            state.mention_files = files;
+            state.mention_loading = false;
+        }
+        UiEvent::PromptReady { .. } => {}
+        UiEvent::Renamed { title } => {
+            state.title = title.clone();
+            if let Some(session) = state.session.as_deref()
+                && let Some(row) = state.sessions.iter_mut().find(|row| row.id == session)
+            {
+                row.title = title.clone();
+            }
+            state.set_status(format!("renamed · {title}"));
         }
         UiEvent::Error(error) => state.set_status(error),
     }
@@ -479,7 +509,7 @@ pub(super) fn ensure_live_session(
     let created = runtime.block_on(client.ensure_session_with_environment(
         &state.workspace,
         &state.model,
-        "interactive session",
+        "",
         &state.permission_mode,
         state.session.as_deref(),
         Some(environment),

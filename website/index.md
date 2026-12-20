@@ -32,31 +32,31 @@ features:
 
 ## Install
 
-Installers and checksums for v1.0.1 are published on the
+Installers and checksums for v1.0.2 are published on the
 [GitHub releases page](https://github.com/ftooling/fcode/releases). The install
 scripts fetch a release and verify `SHA256SUMS.txt` before touching your `PATH`.
 
 ::: code-group
 
 ```powershell [Windows PowerShell]
-# scripts/install.ps1 — release channel
+# scripts/install.ps1: release channel
 irm https://raw.githubusercontent.com/ftooling/fcode/main/scripts/install.ps1 | iex
 
-# options: -Version 1.0.1  -InstallDir <path>  -NoPath
+# options: -Version 1.0.2  -InstallDir <path>  -NoPath
 # default install dir: %LOCALAPPDATA%\fcode\bin
 ```
 
 ```bash [Linux / macOS]
-# scripts/install.sh — release channel
+# scripts/install.sh: release channel
 curl -fsSL https://raw.githubusercontent.com/ftooling/fcode/main/scripts/install.sh | bash
 
-# options: FCODE_VERSION=1.0.1  FCODE_PREFIX=~/.local  FCODE_NO_PATH=1
+# options: FCODE_VERSION=1.0.2  FCODE_PREFIX=~/.local  FCODE_NO_PATH=1
 # installs fcode, fcode-daemon, fcode-tui, fcode-mcp and verifies SHA256SUMS.txt
 ```
 
 ```text [Desktop · NSIS]
 # Windows installer produced by `just desktop-win`
-fcode_1.0.1_x64-setup.exe
+fcode_1.0.2_x64-setup.exe
 
 # Bundles the desktop app plus fcode, fcode-daemon, fcode-tui, and fcode-mcp.
 # Requires the WebView2 runtime.
@@ -93,66 +93,70 @@ fcode run "Read the architecture, run the relevant tests, and report evidence."
 fcode swarm "Add a small health-check endpoint and verify it with the test suite."
 ```
 
+## About the name
+
+The formal name is `fcode`, which is what package managers, URLs, and search engines see. It also answers to `f*ckcode` when a build fails at the worst possible moment. Hover the wordmark in the top-left corner if you want the playful version, or leave it alone. The binaries and install commands stay plain `fcode` either way.
+
 ## In action
 
 Screenshots from the WebView2 and ConPTY verification runs.
 
-**Desktop — welcome screen**
+**Desktop: welcome screen**
 
 ![fcode desktop dark](/demo/desktop-dark.png)
 
 ![fcode desktop light](/demo/desktop-light.png)
 
-**Desktop — swarm topology and inter-agent messages**
+**Desktop: swarm topology and inter-agent messages**
 
 ![fcode swarm](/demo/desktop-swarm.png)
 
-**Desktop — automation planner**
+**Desktop: automation planner**
 
 ![fcode automations](/demo/desktop-automations.png)
 
-**Desktop — MCP manager**
+**Desktop: MCP manager**
 
 ![fcode MCP manager](/demo/desktop-mcp.png)
 
-**Desktop — settings hub**
+**Desktop: settings hub**
 
 ![fcode settings hub](/demo/desktop-settings.png)
 
-**TUI — welcome screen**
+**TUI: welcome screen**
 
 ![fcode TUI](/demo/tui-welcome.png)
 
 ## Benchmarks at a glance
 
-Measured live against the installed `opencode v2.6.4` on GitHub-hosted CI
-runners (`ubuntu-24.04` + `windows-latest`), same job as the v1.0.1 release
-build (`benchmarks/results.json`,
-[run 50414053062](https://github.com/ftooling/fcode/actions/runs/50414053062)):
+Measured live on GitHub-hosted CI runners (`ubuntu-latest` + `windows-latest`)
+against all installable CLI competitors in the same job
+(`benchmarks/results.json`,
+[run 50552398228](https://github.com/ftooling/fcode/actions/runs/50552398228)):
 
-| Startup | fcode 1.0.1 | opencode 2.6.4 |
-|---|---:|---:|
-| `--version` warm median (Ubuntu) | **0.96 ms** | 92.96 ms |
-| `--help` warm median (Ubuntu) | **0.90 ms** | 93.43 ms |
-| Peak RSS for `--version`, warm (Ubuntu) | **4.2 MiB** | 88.7 MiB |
-| CLI binary (Ubuntu / Windows) | **23.3 MB** / **17.2 MB** | 270.5 MB / 272.6 MB |
-| `--version` median (Windows) | **18.68 ms** | 119.48 ms |
+| Tool | Ubuntu `--version` warm | Windows `--version` warm | Ubuntu peak RSS | Cold `--version` (Ubuntu) | Binary (Ubuntu / Windows) |
+|---|---:|---:|---:|---:|---:|
+| `fcode` | 1.10 ms | 31.27 ms | 4.1 MiB | 1.03 ms | 23.5 MB / 17.2 MB |
+| `opencode` | 81.50 ms | 196.18 ms | 88.9 MiB | 79.88 ms | 270.5 MB / 272.6 MB |
+| `claude` | 10.39 ms | 62.34 ms | 40.2 MiB | 9.45 ms | 324.4 MB / 326.5 MB |
+| `codex` | 36.83 ms | 115.63 ms | 48.9 MiB | 34.74 ms | 0.0 MB / 0.0 MB |
+| `gemini` | 1291.13 ms | 2642.90 ms | 211.4 MiB | 1244.44 ms | 0.0 MB / 0.0 MB |
+| `aider` | 613.87 ms | 1308.44 ms | 75.8 MiB | 615.78 ms | 0.0 MB / 0.1 MB |
 
 | Internal fcode metric | Measured |
 |---|---:|
 | Daemon RSS, idle (Ubuntu) | **13.6 MiB** |
 | Daemon RSS, 10 sessions (Ubuntu) | **14.3 MiB** |
-| Hash read (20k lines, Ubuntu) | **1.51 ms** |
-| 200 atomic LINE#HASH edits (Ubuntu) | **3.86 ms** |
-| Hash edit throughput (Ubuntu / Windows) | **51,828 / 45,006 edits/s** |
-| In-process MCP DuplexStream dispatch median | **0.41 ms** (500 samples) |
-| SQLite WAL + sqlite-vec (v0.1.9) + FTS5 RRF (`k=60`) median | **2.74 ms** (1,000 events) |
-| Hermes Harness-Bench | **7/7 (100.0%)** in **4.09 ms** |
+| Hash read (20k lines, Ubuntu) | **1.43 ms** |
+| 200 atomic LINE#HASH edits (Ubuntu) | **3.50 ms** |
+| Hash edit throughput (Ubuntu / Windows) | **57,201 / 33,720 edits/s** |
+| In-process MCP DuplexStream dispatch median | **0.33 ms** (500 samples) |
+| SQLite WAL + sqlite-vec (v0.1.9) + FTS5 RRF (`k=60`) median | **2.18 ms** (1,000 events) |
+| Hermes Harness-Bench | **7/7 (100.0%)** in **4.63 ms** |
 
-`claude`, `codex`, `cline`, `continue`, `zed`, and `aider` were not installed
-on the runners and are not claimed as measured. Full methodology, caveats, and
-architecture comparison across all 7 competitors:
-[Benchmarks](./benchmarks.md).
+Cells marked `N/A (not installed)` or `N/A (install failed)` mean the official CLI
+package was not measured on that runner. Full methodology, caveats, and architecture
+comparison: [Benchmarks](./benchmarks.md).
 
 ## Open standards
 

@@ -43,8 +43,24 @@ pub const COMMANDS: &[Command] = &[
         help: "Show session ID, environment, model, tokens, and resume command",
     },
     Command {
+        name: "/rename",
+        help: "Rename the active session: /rename <title>",
+    },
+    Command {
         name: "/copy",
         help: "Copy the latest assistant reply (or full transcript) to clipboard",
+    },
+    Command {
+        name: "/delete",
+        help: "Delete the active session journal: /delete confirm",
+    },
+    Command {
+        name: "/open",
+        help: "Open the workspace folder in the system file manager",
+    },
+    Command {
+        name: "/brand",
+        help: "Reveal or hide the playful wordmark easter egg",
     },
     Command {
         name: "/compact",

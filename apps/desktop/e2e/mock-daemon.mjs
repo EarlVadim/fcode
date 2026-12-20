@@ -100,12 +100,12 @@ export function mockDaemon() {
 
   const updateStatus = () => ({
     update_available: scenario === "update",
-    latest_version: scenario === "update" ? "v1.5.0" : "v1.0.1",
-    current_version: "1.0.1",
+    latest_version: scenario === "update" ? "v1.5.0" : "v1.0.2",
+    current_version: "1.0.2",
     status: scenario === "update" ? "update_available" : "up_to_date",
     notes_summary: scenario === "update"
       ? "v1.5.0 · faster artifact previews, richer multi-repo discovery, and safer approvals."
-      : "fcode v1.0.1 is the current release.",
+      : "fcode v1.0.2 is the current release.",
     release_url: scenario === "update" ? "https://github.com/ftooling/fcode/releases/tag/v1.5.0" : null,
     asset_name: scenario === "update" ? "fcode_1.5.0_x64-setup.exe" : null,
   });
@@ -155,12 +155,12 @@ export function mockDaemon() {
   });
 
   const bugReport = (title) => {
-    const safeTitle = String(title || "Bug report: fcode v1.0.1");
+    const safeTitle = String(title || "Bug report: fcode v1.0.2");
     const markdown = [
       `# ${safeTitle}`,
       "",
       "## Environment",
-      "- Version: 1.0.1",
+      "- Version: 1.0.2",
       "- Workspace: /home/<USER>/workspace/fcode",
       "- Runtime: desktop mock",
       "",
@@ -175,11 +175,23 @@ export function mockDaemon() {
     };
   };
 
+  const wslCwd = "\\\\wsl.localhost\\fcode-dev\\home\\dev\\work\\fcode";
   const sessions = [
-    { id: "019b0000-0000-7000-8000-000000000001", title: scenario === "visuals" ? "Add rate-limit middleware" : "fcode", status: "idle", model: "mock-provider/mock-model-fast", last_seq: 9, cwd, updated_at: new Date(now - 120000).toISOString() },
+    { id: "019b0000-0000-7000-8000-000000000001", title: scenario === "visuals" ? "Add rate-limit middleware" : "fcode", status: "idle", model: "mock-provider/mock-model-fast", last_seq: 9, cwd: scenario === "wsl" ? wslCwd : cwd, updated_at: new Date(now - 120000).toISOString() },
     { id: "019b0000-0000-7000-8000-000000000002", title: scenario === "visuals" ? "Document API headers" : "terminal grid audit", status: "active", model: "mock-provider/mock-model-pro", last_seq: 4, cwd, updated_at: new Date(now - 3600000).toISOString() },
     { id: "019b0000-0000-7000-8000-000000000003", title: scenario === "visuals" ? "swarm · release prep" : "swarm · provider docs", status: "completed", model: "mock-provider/mock-model-pro", last_seq: 22, cwd, updated_at: new Date(now - 86400000).toISOString() },
   ];
+  if (scenario === "multiproject") {
+    sessions.push({
+      id: "019b0000-0000-7000-8000-000000000005",
+      title: "Memoryze release notes",
+      status: "idle",
+      model: "mock-provider/mock-model-fast",
+      last_seq: 2,
+      cwd: "/workspace/Websites/Memoryze",
+      updated_at: new Date(now - 7200000).toISOString(),
+    });
+  }
   const createdSession = {
     id: "019b0000-0000-7000-8000-000000000004",
     title: "fcode",
@@ -191,6 +203,7 @@ export function mockDaemon() {
   // Lazy-session evidence: the array records every POST /api/v1/sessions.
   const sessionPosts = [];
   window.__FCODE_SESSION_POSTS = sessionPosts;
+  window.__FCODE_PROMPT_POSTS = [];
   window.__FCODE_IMPORT_APPLY_BODIES = [];
   window.__FCODE_UPDATE_APPLIES = 0;
   const chatEvents = [
@@ -202,7 +215,7 @@ export function mockDaemon() {
   ];
   const approvalEvent = { seq: 6, kind: { type: "approval_requested", data: { approval_id: "019b0000-0000-7000-8000-0000000000aa", turn_id: "t2", kind: "file_edit", summary: "edit_file · apps/desktop/src/main.ts", arguments: { path: "apps/desktop/src/main.ts", edits: [{ op: "replace", line: 12, text: "const next = true;" }] } } } };
   const markdownText = [
-    "## v1.4.0 verification matrix",
+    "## v1.0.2 verification matrix",
     "",
     "| Tool | Status |",
     "| --- | --- |",
@@ -226,7 +239,7 @@ export function mockDaemon() {
   ].join("\n");
   const markdownEvents = [
     { seq: 1, kind: { type: "session_started", data: { cwd, model: "mock-provider/mock-model-fast", title: "Markdown & tool groups" } } },
-    { seq: 2, kind: { type: "user_message", data: { text: "Render the v1.4.0 matrix and inspect twelve files." } } },
+    { seq: 2, kind: { type: "user_message", data: { text: "Render the v1.0.2 matrix and inspect twelve files." } } },
     { seq: 3, kind: { type: "assistant_message", data: { text: markdownText, reasoning: "Tables, fenced artifacts, and read-only calls are folded separately.", model: "mock-provider/mock-model-fast", usage: { input_tokens: 900, output_tokens: 420 } } } },
   ];
   let markdownSeq = 4;
@@ -265,7 +278,7 @@ export function mockDaemon() {
     "| --- | --- | --- |",
     "| `GET /v1/orders` | 120 req | 60 s |",
     "| `POST /v1/orders` | 30 req | 60 s |",
-    "| `GET /healthz` | unlimited | — |",
+    "| `GET /healthz` | unlimited | - |",
     "",
     "```ts",
     "export function rateLimit({ capacity, refillPerSecond }: LimitOptions) {",
@@ -388,13 +401,96 @@ export function mockDaemon() {
     {
       id: "builtin:swarm",
       name: "swarm",
-      version: "1.0.1",
+      version: "1.0.2",
       enabled: true,
       builtin: true,
       description: "Built-in /swarm multi-agent coordinator skill",
       commands: ["swarm"],
     },
+    {
+      id: "focus-mode",
+      name: "focus-mode",
+      version: "0.2.0",
+      enabled: true,
+      builtin: false,
+      scope: "user",
+      description: "Keeps the sidebar collapsed while a task is running.",
+      capabilities: ["process", "files"],
+      commands: ["focus"],
+      path: "/mock/.config/fcode/plugins/focus-mode/fcode-plugin.toml",
+    },
   ];
+  const skillsList = [
+    {
+      name: "swarm",
+      description: "Run autonomous parallel specialist subagents on complex multi-file tasks.",
+      builtin: true,
+      scope: "builtin",
+      command: "/swarm",
+      enabled: true,
+      path: "",
+    },
+    {
+      name: "review-notes",
+      description: "Structured code-review checklist with risk notes.",
+      builtin: false,
+      scope: "global",
+      enabled: true,
+      path: "/mock/.config/fcode/skills/review-notes/SKILL.md",
+    },
+    {
+      name: "release-checklist",
+      description: "Repository release verification checklist.",
+      builtin: false,
+      scope: "workspace",
+      enabled: true,
+      path: "/workspace/fcode/.fcode/skills/release-checklist/SKILL.md",
+    },
+  ];
+  const extensionPaths = {
+    skills_global: "/mock/.config/fcode/skills",
+    skills_workspace: "/workspace/fcode/.fcode/skills",
+    plugins_global: "/mock/.config/fcode/plugins",
+    plugins_workspace: "/workspace/fcode/.fcode/plugins",
+    mcp: "/mock/.local/share/fcode/mcp.json",
+  };
+  const workspaceFiles = [
+    "Cargo.toml",
+    "README.md",
+    "justfile",
+    "apps/desktop/src/components/shell-composer.ts",
+    "apps/desktop/src/components/project-tree.ts",
+    "crates/fcode-daemon/src/dispatcher.rs",
+    "crates/fcode-core/src/engine/mod.rs",
+    "crates/fcode-tui/src/app/mentions.rs",
+    "docs/ARCHITECTURE.md",
+    "website/index.md",
+    "apps/desktop/src/components/shell-chrome.ts",
+    "apps/desktop/src/components/shell-events.ts",
+    "apps/desktop/src/components/context-menus.ts",
+    "apps/desktop/src/components/updater-modal.ts",
+    "apps/desktop/src/lib/mentions.ts",
+    "apps/desktop/src/state/actions-session.ts",
+    "apps/desktop/src/state/actions-workspace.ts",
+    "apps/desktop/src/styles/sidebar.css",
+    "apps/desktop/src/styles/composer.css",
+    "apps/desktop/src/ui/floating.ts",
+    "apps/desktop/src/ui/context-menu.ts",
+    "apps/desktop/src/ui/picker.ts",
+    "crates/fcode-daemon/src/api_extra.rs",
+    "crates/fcode-daemon/src/http.rs",
+    "crates/fcode-daemon/src/state.rs",
+    "crates/fcode-daemon/src/updater.rs",
+    "crates/fcode-tui/src/runner/keys.rs",
+    "crates/fcode-tui/src/runner/mod.rs",
+    "crates/fcode-brand/src/copy.rs",
+    "shared/brand-copy.json",
+  ];
+  const fileContents = {
+    "README.md": "# fcode\n\nNative Rust coding-agent harness.\n",
+    "Cargo.toml": "[workspace]\nresolver = \"3\"\n",
+    "apps/desktop/src/components/shell-composer.ts": "// composer mock content\nexport const mentionMock = true;\n",
+  };
   const rawConfigs = {
     mcp: JSON.stringify({ mcpServers: {} }, null, 2),
     plugins: JSON.stringify({ disabled: [] }, null, 2),
@@ -406,8 +502,9 @@ export function mockDaemon() {
     "/api/v1/providers/catalog": { providers: providerCatalog, total: providerCatalog.length },
     "/api/v1/models": { models: [
       { route: "mock-provider/mock-model-fast", capability: "chat", ready: true },
-      { route: "mock-provider/mock-model-pro", capability: "chat", ready: true },
+      { route: "mock-provider/mock-model-pro", capability: "chat", ready: true, context_window: 200000, vision: true, tools: true, reasoning: true },
       { route: "mock-provider/mock-model-very-long-identifier-with-context-window-plus-extra", capability: "chat", ready: true },
+      { route: "mock-provider/mock-model-offline", capability: "chat", ready: false },
     ] },
     "/api/v1/presets": { presets: [] },
     "/api/v1/sessions": { sessions },
@@ -421,13 +518,16 @@ export function mockDaemon() {
     },
     "/api/v1/memory": { items: [] },
     "/api/v1/extensions": {
-      plugins: [{ id: "builtin:swarm", name: "swarm", version: "1.0.1", enabled: true, builtin: true, description: "Built-in /swarm multi-agent coordinator skill", commands: ["swarm"] }],
-      skills: [{ name: "swarm", description: "Parallel subagent orchestration (/swarm)", builtin: true, path: "builtin://swarm" }],
+      plugins: pluginsList,
+      skills: skillsList,
+      roots: extensionPaths,
+      paths: extensionPaths,
       connectors: [{ name: "github", description: "Repository issues and pull requests", credential_env: "GITHUB_TOKEN" }],
     },
     "/api/v1/plugins": {
-      plugins: [{ id: "builtin:swarm", name: "swarm", version: "1.0.1", enabled: true, builtin: true, description: "Built-in /swarm multi-agent coordinator skill", commands: ["swarm"] }],
-      skills: [{ name: "swarm", description: "Parallel subagent orchestration (/swarm)", builtin: true, path: "builtin://swarm" }],
+      plugins: pluginsList,
+      skills: skillsList,
+      paths: extensionPaths,
     },
     "/api/v1/swarms": { runs: scenario === "swarm" || scenario === "visuals" ? [{ id: swarm.id, goal: swarm.goal, status: swarm.status, agents: swarm.agents, event_count: swarm.events.length }] : [] },
     [`/api/v1/swarms/${swarm.id}`]: swarm,
@@ -437,7 +537,7 @@ export function mockDaemon() {
   };
   const invoke = async (command, args = {}) => {
     if (command === "daemon_health") return "ok";
-    if (command === "workspace_info") return JSON.stringify({ cwd, branch: "main", daemon: "http://127.0.0.1:8899", version: "1.0.1" });
+    if (command === "workspace_info") return JSON.stringify({ cwd, branch: "main", daemon: "http://127.0.0.1:8899", version: "1.0.2" });
     if (command === "set_workspace") return JSON.stringify({ cwd: args.path ?? cwd, branch: "main" });
     if (command === "daemon_get") {
       const path = String(args.path ?? "");
@@ -480,23 +580,50 @@ export function mockDaemon() {
         const items = q ? memoryItems.filter((it) => it.content.toLowerCase().includes(q)) : memoryItems;
         return JSON.stringify({ items });
       }
+      if (bare === "/api/v1/files") {
+        const q = (new URLSearchParams(path.split("?")[1] ?? "").get("q") ?? "").trim().toLowerCase();
+        const files = q ? workspaceFiles.filter((file) => file.toLowerCase().includes(q)) : workspaceFiles;
+        return JSON.stringify({ files, total: workspaceFiles.length, truncated: false, environment_id: new URLSearchParams(path.split("?")[1] ?? "").get("environment_id") ?? "local" });
+      }
+      if (bare === "/api/v1/files/content") {
+        const params = new URLSearchParams(path.split("?")[1] ?? "");
+        const requested = params.get("path") ?? "";
+        return JSON.stringify({
+          path: requested,
+          content: fileContents[requested] ?? `// mock content for ${requested}\n`,
+          truncated: false,
+        });
+      }
       if (bare === "/api/v1/extensions") {
         return JSON.stringify({
           plugins: pluginsList,
-          skills: [{ name: "swarm", description: "Parallel subagent orchestration (/swarm)", builtin: true, path: "builtin://swarm" }],
+          skills: skillsList,
+          skill_roots: extensionPaths,
+          paths: extensionPaths,
+          files: workspaceFiles,
           connectors: [{ name: "github", description: "Repository issues and pull requests", credential_env: "GITHUB_TOKEN" }],
         });
+      }
+      if (bare === "/api/v1/skills") {
+        return JSON.stringify({ skills: skillsList, roots: extensionPaths, paths: extensionPaths });
       }
       if (bare === "/api/v1/plugins") {
         return JSON.stringify({
           plugins: pluginsList,
-          skills: [{ name: "swarm", description: "Parallel subagent orchestration (/swarm)", builtin: true, path: "builtin://swarm" }],
+          skills: skillsList,
+          paths: extensionPaths,
         });
       }
       if (bare === "/api/v1/import/scan") return JSON.stringify(importScan);
       if (bare === "/api/v1/config/raw") {
         const kind = new URLSearchParams(path.split("?")[1] ?? "").get("kind") ?? "mcp";
         return JSON.stringify({ kind, format: kind === "providers" ? "toml" : "json", path: `/mock/.config/fcode/${kind}`, content: rawConfigs[kind] ?? "{}" });
+      }
+      const genericSessionMatch = /^\/api\/v1\/sessions\/([^/]+)$/.exec(bare);
+      if (genericSessionMatch) {
+        const sid = decodeURIComponent(genericSessionMatch[1] ?? "");
+        const row = sid === sessions[0].id ? null : sessions.find((item) => item.id === sid);
+        if (row) return JSON.stringify({ session: { summary: { ...row, event_count: 2, last_seq: row.last_seq ?? 2 } }, summary: row, events: eventsFor(sid) });
       }
       if (path.startsWith(`/api/v1/sessions/${createdSession.id}/events`)) return JSON.stringify({ events: [] });
       if (path.startsWith(`/api/v1/sessions/${createdSession.id}`)) return JSON.stringify({ session: { summary: { ...createdSession, event_count: 1 } }, events: [] });
@@ -525,9 +652,68 @@ export function mockDaemon() {
           return {};
         }
       })();
+      if (bare === "/api/v1/workspaces/authorize") {
+        return JSON.stringify({ ok: true });
+      }
       if (bare === "/api/v1/sessions") {
         sessionPosts.push(body);
         return JSON.stringify({ session: createdSession });
+      }
+      const branchMatch = /^\/api\/v1\/sessions\/([^/]+)\/branch$/.exec(bare);
+      if (branchMatch) {
+        const sid = decodeURIComponent(branchMatch[1] ?? "");
+        const source = sessions.find((item) => item.id === sid) ?? sessions[0];
+        const nextId = `019b0000-0000-7000-8000-${String(900 + sessions.length).padStart(12, "0")}`;
+        const branched = {
+          id: nextId,
+          title: String(body.title ?? `${source.title} · branch`),
+          status: "idle",
+          model: source.model,
+          last_seq: 2,
+          cwd,
+          updated_at: new Date().toISOString(),
+          parent_id: sid,
+        };
+        sessions.push(branched);
+        pushRuntimeEvent(nextId, { type: "session_started", data: { cwd, model: source.model, title: branched.title } });
+        pushRuntimeEvent(nextId, { type: "session_branched", data: { parent: sid } });
+        return JSON.stringify({ session: branched });
+      }
+      const renameMatch = /^\/api\/v1\/sessions\/([^/]+)\/rename$/.exec(bare);
+      if (renameMatch) {
+        const sid = decodeURIComponent(renameMatch[1] ?? "");
+        const title = String(body.title ?? "").trim();
+        if (!title) throw new Error("title must not be empty");
+        for (const item of sessions) {
+          if (item.id === sid) item.title = title;
+        }
+        if (createdSession.id === sid) createdSession.title = title;
+        if (summary.id === sid) summary.title = title;
+        pushRuntimeEvent(sid, { type: "session_renamed", data: { title } });
+        return JSON.stringify({ session: { id: sid, title } });
+      }
+      if (bare === "/api/v1/skills") {
+        const name = String(body.name ?? "").trim().toLowerCase();
+        const description = String(body.description ?? "").trim();
+        const scope = String(body.scope ?? "workspace");
+        if (!name || skillsList.some((skill) => skill.name === name)) throw new Error("skill already exists or invalid");
+        skillsList.push({
+          name,
+          description,
+          builtin: false,
+          scope,
+          enabled: true,
+          path: scope === "global" ? `/mock/.config/fcode/skills/${name}/SKILL.md` : `/workspace/fcode/.fcode/skills/${name}/SKILL.md`,
+        });
+        return JSON.stringify({ ok: true, skills: skillsList, paths: extensionPaths });
+      }
+      const skillToggleMatch = /^\/api\/v1\/skills\/([^/]+)\/toggle$/.exec(bare);
+      if (skillToggleMatch) {
+        const name = decodeURIComponent(skillToggleMatch[1] ?? "");
+        const skill = skillsList.find((item) => item.name === name);
+        if (!skill) throw new Error("unknown skill");
+        skill.enabled = Boolean(body.enabled);
+        return JSON.stringify({ ok: true, name, enabled: skill.enabled, skills: skillsList, paths: extensionPaths });
       }
       if (bare.endsWith("/approvals")) {
         return JSON.stringify({ ok: true, approval_id: body.approval_id ?? null, decision: body.decision ?? null });
@@ -539,7 +725,8 @@ export function mockDaemon() {
         const promptMatch = /^\/api\/v1\/sessions\/([^/]+)\/prompt$/.exec(bare);
         const sid = promptMatch ? decodeURIComponent(promptMatch[1] ?? "") : sessions[0].id;
         const promptText = String(body.text ?? "");
-        if (scenario === "slow") await new Promise((resolve) => setTimeout(resolve, 2500));
+        window.__FCODE_PROMPT_POSTS.push({ sessionId: sid, text: promptText });
+        if (scenario === "slow") await new Promise((resolve) => setTimeout(resolve, 5000));
         pushRuntimeEvent(sid, { type: "user_message", data: { text: promptText } });
         pushRuntimeEvent(sid, {
           type: "assistant_message",
@@ -561,7 +748,7 @@ export function mockDaemon() {
       }
       if (bare === "/api/v1/update/apply") {
         window.__FCODE_UPDATE_APPLIES = Number(window.__FCODE_UPDATE_APPLIES ?? 0) + 1;
-        return JSON.stringify({ ok: true, message: "update downloaded · sha256 verified" });
+        return JSON.stringify({ ok: true, path: "/mock/updates/fcode_1.5.0_x64-setup.exe", message: "update downloaded · sha256 verified" });
       }
       if (bare === "/api/v1/telemetry/diagnostics") {
         if (typeof body.diagnostics_enabled === "boolean") {
@@ -633,8 +820,24 @@ export function mockDaemon() {
         providerCatalog.splice(providerCatalog.indexOf(entry), 1);
         return JSON.stringify({ ok: true, id });
       }
+      const memoryMatch = /^\/api\/v1\/memory\/([^/]+)$/.exec(path);
+      if (memoryMatch) {
+        const id = decodeURIComponent(memoryMatch[1] ?? "");
+        const index = memoryItems.findIndex((item) => item.id === id);
+        if (index >= 0) memoryItems.splice(index, 1);
+        return JSON.stringify({ deleted: true });
+      }
+      const sessionDelete = /^\/api\/v1\/sessions\/([^/]+)$/.exec(path);
+      if (sessionDelete) {
+        const sid = decodeURIComponent(sessionDelete[1] ?? "");
+        const index = sessions.findIndex((item) => item.id === sid);
+        if (index >= 0) sessions.splice(index, 1);
+        return JSON.stringify({ deleted: true, id: sid });
+      }
       return JSON.stringify({ ok: true });
     }
+    if (command === "open_project_folder" || command === "open_project_terminal") return String(args.path ?? "");
+    if (command === "open_config_path") return `/mock/${args.kind}`;
     if (command === "spawn_shell" || command === "write_shell") return null;
     if (command === "daemon_log_tail") return "";
     if (command === "list_files") return JSON.stringify(["apps/desktop/src/main.ts", "crates/fcode-core/src/engine.rs", "docs/BENCHMARKS.md"]);

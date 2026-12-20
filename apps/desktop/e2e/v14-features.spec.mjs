@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Furkan Köykıran
 
-// Focused Playwright coverage for the v1.4.0 desktop UX guarantees. Every
+// Focused Playwright coverage for the v1.0.2 desktop UX guarantees. Every
 // test runs against the deterministic browser daemon mock and stays inside a
 // single page context, so no real network, daemon, or credentials are needed.
 
@@ -146,8 +146,13 @@ test("persistent sidebar stays visible across Automations, MCP, Plugins, Models,
 
   await page.click("#side-tabs [data-tab='plugins']");
   const pluginsView = page.locator("[data-shell-view='plugins']");
-  await expect(pluginsView).toContainText("/swarm");
+  await expect(pluginsView.locator("[data-plugins-tab='plugins']")).toBeVisible();
+  await expect(pluginsView.locator("[data-plugins-tab='skills']")).toBeVisible();
+  await expect(pluginsView).toContainText("focus-mode");
   await expect(pluginsView.locator("[data-action='open-raw-config']")).toBeVisible();
+  await pluginsView.locator("[data-plugins-tab='skills']").click();
+  await expect(pluginsView).toContainText("/swarm");
+  await expect(pluginsView).toContainText("release-checklist");
 
   await page.click("#side-tabs [data-tab='models']");
   const modelsView = page.locator("[data-shell-view='models']");
@@ -244,7 +249,7 @@ test("onboarding wizard opens Connect a provider on top and keeps simple privacy
   await expect(page.locator("html")).toHaveAttribute("lang", "tr");
 
   await wizard.locator("[data-onboarding-next]").click();
-  await expect(wizard).toContainText("Connect your AI");
+  await expect(wizard).toContainText("Yapay zekânı bağla");
   await wizard.locator("[data-onboarding-provider]").click();
   await expect(page.locator("#modal-nested")).toBeVisible();
   await expect(page.locator("#modal-nested-card .provider-wizard")).toBeVisible();
@@ -257,14 +262,14 @@ test("onboarding wizard opens Connect a provider on top and keeps simple privacy
   await page.locator("#modal-nested-card [data-provider-catalog-search]").fill("openai");
   await page.locator("#modal-nested-card [data-close-modal]").first().click();
   await expect(page.locator("#modal-nested")).toBeHidden();
-  await expect(wizard).toContainText("Connect your AI");
+  await expect(wizard).toContainText("Yapay zekânı bağla");
 
   await wizard.locator("[data-onboarding-next]").click();
-  await expect(wizard).toContainText("Privacy & diagnostics");
+  await expect(wizard).toContainText("Gizlilik ve tanılama");
   await expect(wizard).not.toContainText("PostHog Cloud EU");
   await expect(wizard).not.toContainText("localhost:4318");
   await wizard.locator("[data-onboarding-next]").click();
-  await expect(wizard).toContainText("Bundled tools");
+  await expect(wizard).toContainText("Yerleşik araçlar");
   await expect(wizard.locator(".onboarding-mcp.active")).toHaveCount(6);
   await expect(wizard).toContainText("fcode-docs");
 
@@ -410,8 +415,8 @@ test("inline form Enter submit never reloads page and Turkish plugin toggle neve
   await settingsView.locator("[data-set-locale='tr']").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "tr");
 
-  await settingsView.locator("[data-settings='plugins']").click();
-  const swarmToggle = settingsView.locator("[data-plugin-toggle][data-plugin-name='swarm']");
+  await settingsView.locator("[data-settings='skills']").click();
+  const swarmToggle = settingsView.locator("[data-skill-toggle][data-skill-name='swarm']");
   await expect(swarmToggle).toHaveAttribute("data-enabled", "1");
   await swarmToggle.click();
   await expect(swarmToggle).toHaveAttribute("data-enabled", "0");

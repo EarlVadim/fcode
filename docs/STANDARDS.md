@@ -1,6 +1,6 @@
 # Open standards
 
-Status: v1.0.1. fcode implements these standards directly. The “Status” column
+Status: v1.0.2. fcode implements these standards directly. The “Status” column
 distinguishes shipped behavior from boundaries that intentionally fail closed.
 
 | Standard | Version / profile | Status | Where |
@@ -9,7 +9,7 @@ distinguishes shipped behavior from boundaries that intentionally fail closed.
 | Agent Client Protocol | ACP v1 and v2 | Shipped over stdio with cancellation and session lifecycle | `crates/fcode-acp` |
 | OpenTelemetry GenAI | `gen_ai.*` semantic conventions | Local SQLite `TelemetryStore` with `/usage`; OTLP export is opt-in and off by default; secrets and all configured provider keys are redacted | `crates/fcode-core/src/telemetry.rs` |
 | Cordis plugin DI | Capability-manifest plugin container | Shipped; plugins receive only declared, granted capabilities behind the tool/network/path gates | `crates/fcode-plugin` |
-| Hermes Harness-Bench | 7-task harness suite | `7/7 (100.0%)` in the v1.0.1 benchmark run | `crates/fcode-bench`, `benchmarks/harness-bench-v1.0.1.json` |
+| Hermes Harness-Bench | 7-task harness suite | `7/7 (100.0%)` in the v1.0.2 benchmark run | `crates/fcode-bench`, `benchmarks/harness-bench-v1.0.2.json` |
 | Date and time | `jiff` 1.x | Shipped for all timestamps; `chrono` is banned by `deny.toml` | workspace `Cargo.lock` |
 | Synchronized terminal output | DECSET 2026 | Shipped in every TUI frame, including the exit guard | `crates/fcode-tui` |
 | OpenAPI | 3.1 document | Served at `/openapi.json` with `utoipa` | `crates/fcode-daemon/src/http.rs` |
@@ -44,16 +44,17 @@ distinguishes shipped behavior from boundaries that intentionally fail closed.
 - Cordis plugins run with a capability manifest; the NL automation planner
   requires explicit approval and keeps `cwd` inside approved workspace roots.
 
-## Verified v1.0.1 baseline
+## Verified v1.0.2 baseline
 
-From `benchmarks/results.json` and `benchmarks/harness-bench-v1.0.1.json` (2026-12-19):
+From `benchmarks/results.json` and `benchmarks/harness-bench-v1.0.2.json` (2026-12-19T23:18:56Z):
 
 | Measurement | Result |
 |---|---|
-| `fcode --version` | `0.96 ms` |
-| `fcode --help` | `0.90 ms` |
-| `opencode --version` | `92.96 ms` |
-| Edit throughput | `51,828 edits/s` |
-| MCP `DuplexStream` | `0.41 ms` |
-| Hybrid memory | `2.74 ms` |
+| `fcode --version` (Ubuntu, warm) | `1.10 ms` |
+| `fcode --help` (Ubuntu, warm) | `1.01 ms` |
+| `opencode --version` (Ubuntu, warm) | `81.50 ms` |
+| `fcode --version` (Windows, warm) | `31.27 ms` |
+| Edit throughput | `57,201 edits/s` |
+| MCP `DuplexStream` | `0.33 ms` |
+| Hybrid memory | `2.18 ms` |
 | Hermes Harness-Bench | `7/7 (100.0%)` |

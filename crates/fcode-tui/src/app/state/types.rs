@@ -226,6 +226,8 @@ pub enum Mode {
     Providers,
     /// Cordis plugins explorer overlay.
     Plugins,
+    /// Skills explorer overlay (built-in, global, workspace).
+    Skills,
     /// Local-first telemetry & usage summary overlay.
     Usage,
     /// Session mode picker overlay.
@@ -248,6 +250,8 @@ pub enum Mode {
     Telemetry,
     /// Session identity, environment, model, and token breakdown.
     SessionInfo,
+    /// `@` file mention picker.
+    Mention,
     /// Help.
     Help,
 }
@@ -268,6 +272,7 @@ impl Mode {
             Self::Automations => "automations",
             Self::Providers => "providers",
             Self::Plugins => "plugins",
+            Self::Skills => "skills",
             Self::Usage => "usage",
             Self::ModePicker => "mode",
             Self::RepoPicker => "repos",
@@ -279,6 +284,7 @@ impl Mode {
             Self::Setup => "setup",
             Self::Telemetry => "telemetry",
             Self::SessionInfo => "session",
+            Self::Mention => "files",
             Self::Help => "help",
         }
     }
