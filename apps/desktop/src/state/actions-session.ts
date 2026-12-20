@@ -364,7 +364,6 @@ export async function switchSession(id: string): Promise<void> {
   hooks.renderInspector();
 }
 
-
 export async function sendPrompt(text: string): Promise<void> {
   const trimmed = text.trim();
   const hasImages = state.attachments.some((a) => a.kind === "image");

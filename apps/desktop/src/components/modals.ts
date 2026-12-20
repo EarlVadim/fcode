@@ -298,27 +298,6 @@ export function showManualPathModal(onOpen: (path: string) => Promise<void>): vo
   });
 }
 
-/** Диалог переименования сессии: поле ввода с текущим заголовком. */
-export function showSessionRenameModal(currentTitle: string, onRename: (title: string) => Promise<void>): void {
-  showModal(`
-    <h2>${escapeHtml(t("session.rename"))}</h2>
-    <form id="session-rename-form">
-      <label for="session-rename-input">${escapeHtml(t("common.name"))}</label>
-      <input id="session-rename-input" value="${escapeHtml(currentTitle)}" />
-      <div class="modal-actions">
-        <button class="ghost-button" type="button" data-close-modal="1">${escapeHtml(t("common.cancel"))}</button>
-        <button class="primary-button" type="submit">${escapeHtml(t("common.save"))}</button>
-      </div>
-    </form>`);
-  $("#session-rename-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    const title = ($("#session-rename-input") as HTMLInputElement).value.trim();
-    if (!title) return;
-    closeModal();
-    void onRename(title);
-  });
-}
-
 export function showCloneRepoModal(
   onOpen: (path: string) => Promise<void>,
   onNotify: (msg: string) => void,
