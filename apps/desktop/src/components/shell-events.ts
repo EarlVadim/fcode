@@ -9,7 +9,7 @@ import { bindChatInteractions } from "./chat";
 import { closeCommandPalette, openCommandPalette, renderCommandPalette, runPaletteSelection } from "./command-palette";
 import { renderModelMenuMarkup } from "./composer";
 import { bindModalInteractions, handleSharedFormSubmit, handleSharedShellAction, openWizardDialog, renderInspectorView } from "./inspector-and-admin";
-import { closeModal, showCloneRepoModal, showConfirmModal, showManualPathModal, showModal, showNewWorktreeModal, showSwarmModal } from "./modals";
+import { closeModal, showCloneRepoModal, showConfirmModal, showManualPathModal, showModal, showNewWorktreeModal, showSessionRenameModal, showSwarmModal } from "./modals";
 import { switchTerminalTab, toggleTerminal } from "./terminal";
 import { handleStarterPrompt } from "./welcome";
 import { openImporterModal } from "./importer-modal";
@@ -18,7 +18,7 @@ import { t } from "../i18n";
 import { displayWorkspacePath, escapeHtml, type Json } from "../lib/format";
 import { THEME_OPTIONS, type ThemeId } from "../lib/themes";
 import { bindGlobalKeymap } from "../shortcuts/keymap";
-import { applyUpdate, fetchEnvironments, fetchUpdateStatus, loadExtensions, loadMemory, loadProvidersManage, loadTelemetrySummary, newDraft, openWorkspace, patchSettings, pickWorkspace, refreshCatalog, refreshMcp, resolveApproval, revertEdit, selectEnvironment, selectRepo, sendPrompt, startSwarm, stopTurn, switchLocale, switchModel, switchSession, updateDiagnostics } from "../state/actions";
+import { applyUpdate, fetchEnvironments, fetchUpdateStatus, loadExtensions, loadMemory, loadProvidersManage, loadTelemetrySummary, newDraft, openWorkspace, patchSettings, pickWorkspace, refreshCatalog, refreshMcp, deleteSession, renameSession, resolveApproval, revertEdit, selectEnvironment, selectRepo, sendPrompt, startSwarm, stopTurn, switchLocale, switchModel, switchSession, updateDiagnostics } from "../state/actions";
 import { collapsedProjects, state, togglePinnedWorkspace } from "../state/store";
 import { PERMISSION_MODES, SETTINGS_SECTIONS, type PermissionMode, type ReasoningEffort, type SettingsSection } from "../state/types";
 import { $, applyTheme, renderArtifactsDrawer, renderChat, renderModeMenu, renderModelButton, renderSidePanel, renderWorkspaceTabs, setInspector, toast } from "./shell-chrome";
@@ -305,6 +305,31 @@ function bindWorkspaceChrome(): void {
   });
   $("#project-tree").addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
+    const manage = target.closest<HTMLElement>("[data-session-id]");
+    if (manage?.classList.contains("session-rename")) {
+      const id = manage.dataset.sessionId ?? "";
+      const row = state.sessions.find((item) => item.id === id);
+      closeAllFloatingSurfaces();
+      showSessionRenameModal(row?.title ?? "", (title) =>
+        renameSession(id, title).then(() => renderSidePanel()).catch((error) => toast(String(error))));
+      return;
+    }
+    if (manage?.classList.contains("session-delete")) {
+      const id = manage.dataset.sessionId ?? "";
+      const row = state.sessions.find((item) => item.id === id);
+      closeAllFloatingSurfaces();
+      showConfirmModal({
+        title: t("session.delete"),
+        message: t("session.delete.confirm", { title: row?.title ?? id }),
+        confirmLabel: t("common.delete"),
+        onError: (error) => toast(String(error)),
+        onConfirm: async () => {
+          await deleteSession(id);
+          renderSidePanel();
+        },
+      });
+      return;
+    }
     const session = target.closest<HTMLElement>("[data-tree-session]")?.dataset.treeSession;
     if (session) { void switchSession(session).catch((error) => toast(String(error))); setInspector(false); return; }
     const project = target.closest<HTMLElement>("[data-tree-project]")?.dataset.treeProject;

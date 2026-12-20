@@ -1091,6 +1091,53 @@ impl SessionEngine {
         let events = store.load_events(session_id, 0, fcode_protocol::DEFAULT_EVENT_PAGE)?;
         Ok(SessionSnapshot { summary, events })
     }
+
+    /// Rename one session in the index. The journal stays untouched: only the
+    /// display title of the projection changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a store error, including `SessionNotFound` for an unknown
+    /// session and `InvalidData` for an empty or oversized title.
+    pub fn rename_session(
+        &self,
+        session_id: SessionId,
+        title: impl Into<String>,
+    ) -> Result<SessionSummary, CoreError> {
+        let store = self
+            .inner
+            .store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Ok(store.rename_session(session_id, title)?)
+    }
+
+    /// Delete one session with its journal, search and vector projections.
+    ///
+    /// # Errors
+    ///
+    /// Returns `SessionBusy` while the session still runs a foreground turn,
+    /// and a store error otherwise, including `SessionNotFound` for an
+    /// unknown session.
+    pub fn delete_session(&self, session_id: SessionId) -> Result<(), CoreError> {
+        {
+            let active = self
+                .inner
+                .active
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if active.contains_key(&session_id) {
+                return Err(CoreError::SessionBusy(session_id));
+            }
+        }
+        let store = self
+            .inner
+            .store
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        store.delete_session(session_id)?;
+        Ok(())
+    }
 }
 
 mod helpers;

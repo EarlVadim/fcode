@@ -4,7 +4,7 @@
 //! Session lifecycle, event journal, prompting, slash dispatch, approvals,
 //! undo and swarm actions.
 
-import { apiGet, apiPost, isTauri, openSseStream } from "../api/client";
+import { apiDelete, apiGet, apiPatch, apiPost, isTauri, openSseStream } from "../api/client";
 import type { ApprovalDecision } from "../components/approval";
 import { parseDiff } from "../components/chat";
 import { t } from "../i18n";
@@ -339,6 +339,34 @@ export async function switchSession(id: string): Promise<void> {
   attachSessionStream(id);
   hooks.renderSidePanel();
   hooks.renderInspector();
+}
+
+/** Переименовать сессию: обновить заголовок в индексе и перерисовать списки. */
+export async function renameSession(id: string, title: string): Promise<void> {
+  const trimmed = title.trim();
+  if (!trimmed) return;
+  await apiPatch(`/api/v1/sessions/${encodeURIComponent(id)}`, { title: trimmed });
+  if (state.session === id) {
+    state.title = trimmed;
+    syncWindowTitle();
+  }
+  await refreshCatalog();
+  hooks.renderSidePanel();
+}
+
+/** Удалить сессию вместе с журналом; при удалении активной — переключиться. */
+export async function deleteSession(id: string): Promise<void> {
+  await apiDelete(`/api/v1/sessions/${encodeURIComponent(id)}`);
+  await refreshCatalog();
+  if (state.session === id) {
+    const next = state.sessions.find((row) => row.id !== id);
+    if (next) {
+      await switchSession(next.id);
+    } else {
+      newDraft();
+    }
+  }
+  hooks.renderSidePanel();
 }
 
 export async function sendPrompt(text: string): Promise<void> {

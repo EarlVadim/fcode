@@ -217,6 +217,82 @@ impl MemoryStore {
         Ok(sessions)
     }
 
+    /// Rename one session: update its index title without touching the journal.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MemoryError::SessionNotFound`] for an unknown session and a
+    /// SQLite error otherwise.
+    pub fn rename_session(
+        &self,
+        session_id: SessionId,
+        title: impl Into<String>,
+    ) -> Result<SessionSummary, MemoryError> {
+        let title = title.into();
+        if title.trim().is_empty() {
+            return Err(MemoryError::InvalidData(
+                "session title must not be empty".to_string(),
+            ));
+        }
+        if title.len() > fcode_protocol::MAX_TITLE_BYTES {
+            return Err(MemoryError::InvalidData(format!(
+                "session title is {} bytes, limit is {}",
+                title.len(),
+                fcode_protocol::MAX_TITLE_BYTES
+            )));
+        }
+        let transaction = self.conn.unchecked_transaction()?;
+        let updated = transaction.execute(
+            "UPDATE sessions SET title = ?2 WHERE id = ?1",
+            params![session_id.to_string(), title],
+        )?;
+        if updated == 0 {
+            return Err(MemoryError::SessionNotFound(session_id.to_string()));
+        }
+        let summary = transaction
+            .query_row(
+                "SELECT id, title, cwd, model, status, created_at, updated_at, last_seq,
+                        event_count, parent_id
+                 FROM sessions WHERE id = ?1",
+                [session_id.to_string()],
+                row_to_summary,
+            )
+            .optional()?
+            .ok_or_else(|| MemoryError::SessionNotFound(session_id.to_string()))?;
+        transaction.commit()?;
+        Ok(summary)
+    }
+
+    /// Delete one session together with its events, search and vector
+    /// projections.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MemoryError::SessionNotFound`] for an unknown session and a
+    /// SQLite error otherwise.
+    pub fn delete_session(&self, session_id: SessionId) -> Result<(), MemoryError> {
+        let transaction = self.conn.unchecked_transaction()?;
+        // Проекции поиска и векторов не связаны с sessions внешним ключом,
+        // поэтому удаляются до основной записи вручную.
+        transaction.execute(
+            "DELETE FROM memory_vectors WHERE event_id IN
+                (SELECT id FROM events WHERE session_id = ?1)",
+            params![session_id.to_string()],
+        )?;
+        transaction.execute(
+            "DELETE FROM events_fts WHERE session_id = ?1",
+            params![session_id.to_string()],
+        )?;
+        let deleted = transaction.execute(
+            "DELETE FROM sessions WHERE id = ?1",
+            params![session_id.to_string()],
+        )?;
+        if deleted == 0 {
+            return Err(MemoryError::SessionNotFound(session_id.to_string()));
+        }
+        transaction.commit()?;
+        Ok(())
+    }
     /// Append one event and its FTS projection atomically.
     ///
     /// # Errors
@@ -1216,6 +1292,56 @@ mod tests {
         assert!(store.search("memory", 0).expect("zero").is_empty());
     }
 
+
+    #[test]
+    fn rename_session_updates_title_and_rejects_unknown_and_empty() {
+        let (_dir, store) = temp_store();
+        let summary = new_summary("before", "/repo", "mock-provider/model");
+        store.upsert_session(&summary).expect("session");
+
+        let renamed = store.rename_session(summary.id, "after").expect("rename");
+        assert_eq!(renamed.title, "after");
+        assert_eq!(store.session(summary.id).expect("summary").title, "after");
+        // Переименование не должно поднимать сессию в списке недавних.
+        assert_eq!(renamed.updated_at, summary.updated_at);
+        assert!(matches!(
+            store.rename_session(SessionId::new(), "ghost"),
+            Err(MemoryError::SessionNotFound(_))
+        ));
+        assert!(matches!(
+            store.rename_session(summary.id, "   "),
+            Err(MemoryError::InvalidData(_))
+        ));
+    }
+
+    #[test]
+    fn delete_session_removes_events_search_and_vector_projections() {
+        let (_dir, store) = temp_store();
+        let summary = new_summary("doomed", "/repo", "mock-provider/model");
+        store.upsert_session(&summary).expect("session");
+        let event = user_event(summary.id, 1, "find the memory leak");
+        store.append_event(&event).expect("event");
+        store
+            .upsert_embedding(event.id, &unit_vector(0))
+            .expect("embedding");
+        assert_eq!(store.search("memory", 10).expect("search").len(), 1);
+
+        store.delete_session(summary.id).expect("delete");
+        assert!(matches!(
+            store.session(summary.id),
+            Err(MemoryError::SessionNotFound(_))
+        ));
+        assert!(store.load_events(summary.id, 0, 10).expect("events").is_empty());
+        assert!(store.search("memory", 10).expect("search").is_empty());
+        assert!(store
+            .vector_search(&unit_vector(0), 2)
+            .expect("vectors")
+            .is_empty());
+        assert!(matches!(
+            store.delete_session(summary.id),
+            Err(MemoryError::SessionNotFound(_))
+        ));
+    }
     fn unit_vector(index: usize) -> Vec<f32> {
         let mut embedding = vec![0.0; EMBEDDING_DIM];
         embedding[index] = 1.0;

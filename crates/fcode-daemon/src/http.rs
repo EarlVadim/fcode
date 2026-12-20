@@ -11,7 +11,7 @@ use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Json, Response};
-use axum::routing::{get, post};
+use axum::routing::{get, patch, post};
 use fcode_core::{CoreError, PromptImage, StartSessionRequest};
 use fcode_protocol::{ApprovalId, EndReason, SessionId, TurnId};
 use serde::{Deserialize, Serialize};
@@ -112,6 +112,11 @@ pub struct ModelBody {
 
 /// Branch request body.
 #[derive(Debug, Deserialize, ToSchema)]
+pub struct RenameBody {
+    pub title: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
 pub struct BranchBody {
     /// Optional title.
     #[serde(default)]
@@ -200,7 +205,8 @@ pub fn router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/sessions/{id}/cancel", post(cancel_turn))
         .route("/api/v1/sessions/{id}/approvals", post(resolve_approval))
         .route("/api/v1/sessions/{id}/end", post(end_session))
-        .route("/api/v1/sessions/{id}/model", post(set_model))
+        .route("/api/v1/sessions/{id}", patch(rename_session).delete(delete_session))
+    .route("/api/v1/sessions/{id}/model", post(set_model))
         .route("/api/v1/sessions/{id}/branch", post(branch_session))
         .route("/api/v1/sessions/{id}/undo", post(undo))
         .route("/api/v1/sessions/{id}/checkpoints", get(checkpoints))
@@ -302,6 +308,8 @@ fn origin_is_allowed(origin: &str) -> bool {
         resolve_approval,
         end_session,
         set_model,
+        rename_session,
+        delete_session,
         branch_session,
         undo,
         checkpoints,
@@ -317,6 +325,7 @@ fn origin_is_allowed(origin: &str) -> bool {
         ApprovalBody,
         EndBody,
         ModelBody,
+        RenameBody,
         BranchBody,
         UndoBody,
         PermissionBody,
@@ -531,6 +540,33 @@ async fn set_model(
     Ok(Json(json!({ "session": summary })))
 }
 
+#[utoipa::path(patch, path = "/api/v1/sessions/{id}", request_body = RenameBody, responses((status = 200, description = "Renamed")))]
+async fn rename_session(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+    Json(body): Json<RenameBody>,
+) -> ApiResult<Value> {
+    let id = parse_session(&id)?;
+    let summary = state
+        .engine
+        .rename_session(id, body.title)
+        .map_err(|e| api_error(&e))?;
+    Ok(Json(json!({ "session": summary })))
+}
+
+#[utoipa::path(delete, path = "/api/v1/sessions/{id}", responses((status = 200, description = "Deleted")))]
+async fn delete_session(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Value> {
+    let id = parse_session(&id)?;
+    state.engine.delete_session(id).map_err(|e| api_error(&e))?;
+    state.permissions.clear(id);
+    state.read_only.clear(id);
+    state.approvals.clear_session(id);
+    Ok(Json(json!({ "deleted": true })))
+}
+
 #[utoipa::path(post, path = "/api/v1/sessions/{id}/branch", request_body = BranchBody, responses((status = 200, description = "Branched")))]
 async fn branch_session(
     State(state): State<Arc<DaemonState>>,
@@ -710,6 +746,11 @@ async fn end_session(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use async_trait::async_trait;
+    use axum::body::Body;
+    use axum::http::Request;
+    use fcode_core::{ModelBackend, ModelReply, ModelRequest, ModelStep, SessionEngine};
+    use tower::ServiceExt;
 
     #[test]
     fn prompt_body_defaults_to_no_images_and_parses_attachments() {
@@ -770,5 +811,103 @@ mod tests {
         }))
         .expect("environment id accepted");
         assert_eq!(with.environment_id.as_deref(), Some("wsl-ubuntu"));
+    }
+
+    #[async_trait]
+    impl ModelBackend for DummyBackend {
+        async fn complete(&self, _request: ModelRequest) -> Result<ModelReply, CoreError> {
+            Ok(ModelReply {
+                text: "ok".to_string(),
+                reasoning: None,
+                usage: None,
+            })
+        }
+
+        async fn step(&self, _request: ModelRequest) -> Result<ModelStep, CoreError> {
+            Ok(ModelStep {
+                text: "ok".to_string(),
+                reasoning: None,
+                usage: None,
+                calls: Vec::new(),
+            })
+        }
+    }
+
+    struct DummyBackend;
+
+    async fn call_json(
+        app: Router,
+        method: &str,
+        uri: &str,
+        body: Option<Value>,
+    ) -> Value {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if body.is_some() {
+            builder = builder.header("content-type", "application/json");
+        }
+        let body = body
+            .map(|value| Body::from(serde_json::to_vec(&value).expect("body")))
+            .unwrap_or_else(Body::empty);
+        let response = app
+            .oneshot(builder.body(body).expect("request"))
+            .await
+            .expect("response");
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("bytes");
+        serde_json::from_slice(&bytes)
+            .unwrap_or_else(|error| panic!("invalid JSON ({status}): {error}"))
+    }
+
+    /// Полный цикл через HTTP: PATCH меняет заголовок сессии, DELETE удаляет
+    /// её вместе с событиями и проекциями поиска.
+    #[tokio::test]
+    async fn session_rename_and_delete_round_trip() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let workspace = tempfile::tempdir().expect("workspace");
+        let engine =
+            SessionEngine::open(dir.path().join("engine.sqlite3"), Arc::new(DummyBackend))
+                .expect("open engine");
+        let app = router(Arc::new(DaemonState::new(engine)));
+
+        let created = call_json(
+            app.clone(),
+            "POST",
+            "/api/v1/sessions",
+            Some(json!({
+                "cwd": workspace.path().to_string_lossy(),
+                "model": "mock-provider/model",
+                "title": "Original",
+            })),
+        )
+        .await;
+        let id = created["session"]["id"]
+            .as_str()
+            .expect("session id")
+            .to_string();
+
+        let renamed = call_json(
+            app.clone(),
+            "PATCH",
+            &format!("/api/v1/sessions/{id}"),
+            Some(json!({ "title": "Renamed" })),
+        )
+        .await;
+        assert_eq!(renamed["session"]["title"], json!("Renamed"));
+
+        let listed = call_json(app.clone(), "GET", "/api/v1/sessions", None).await;
+        assert_eq!(listed["sessions"][0]["title"], json!("Renamed"));
+
+        let deleted = call_json(
+            app.clone(),
+            "DELETE",
+            &format!("/api/v1/sessions/{id}"),
+            None,
+        )
+        .await;
+        assert_eq!(deleted["deleted"], json!(true));
+        let listed = call_json(app, "GET", "/api/v1/sessions", None).await;
+        assert!(listed["sessions"].as_array().expect("sessions").is_empty());
     }
 }

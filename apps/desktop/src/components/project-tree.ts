@@ -31,11 +31,15 @@ export function projectTreeMarkup(state: UiState, collapsed: Set<string>): strin
         <span class="tree-count">${sessions.length}</span>
       </button>
       ${expanded ? `<div class="project-children">${sessions.slice(0, 6).map((session) => `
-        <button class="session-link ${session.id === state.session ? "active" : ""}" data-tree-session="${escapeHtml(session.id)}">
-          <span class="activity-dot ${session.status === "active" ? "active" : ""}"></span>
-          <span class="session-name">${escapeHtml(session.title)}</span>
-          <span class="session-time">${relativeTime(session.updated_at ? Date.parse(session.updated_at) : null)}</span>
-        </button>`).join("") || `<div class="hint" style="padding:4px 6px">${escapeHtml(t("projectTree.noRecent"))}</div>`}</div>` : ""}
+        <div class="session-row" title="${escapeHtml(session.title)}">
+          <button class="session-link ${session.id === state.session ? "active" : ""}" data-tree-session="${escapeHtml(session.id)}">
+            <span class="activity-dot ${session.status === "active" ? "active" : ""}"></span>
+            <span class="session-name">${escapeHtml(session.title)}</span>
+            <span class="session-time">${relativeTime(session.updated_at ? Date.parse(session.updated_at) : null)}</span>
+          </button>
+          <button class="session-rename" data-session-id="${escapeHtml(session.id)}" title="${escapeHtml(t("session.rename"))}">✎</button>
+          <button class="session-delete" data-session-id="${escapeHtml(session.id)}" title="${escapeHtml(t("session.delete"))}">✕</button>
+        </div>`).join("") || `<div class="hint" style="padding:4px 6px">${escapeHtml(t("projectTree.noRecent"))}</div>`}</div>` : ""}
     </div>`;
   }).join("") + `<button class="popover-item" data-action="pick-folder" style="margin-top:2px">${escapeHtml(t("sidebar.openFolder"))}</button>`;
 }
