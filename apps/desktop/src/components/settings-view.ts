@@ -353,7 +353,7 @@ function hubProviders(state: UiState): string {
               <span class="badge ${ready ? "ready" : ""}">${escapeHtml(ready ? t("status.ready") : t("status.offline"))}</span>
               <span class="hint">${escapeHtml(t("pool.keyCount", { count: keyCount }))}</span>
               <button type="button" class="ghost-button small" data-action="open-provider-wizard" data-provider-id="${escapeHtml(providerId)}" ${MIN}>${escapeHtml(t("wizard.manage"))}</button>
-              ${source === "builtin" ? "" : `<button type="button" class="icon-button small" data-action="delete-provider" data-provider-id="${escapeHtml(providerId)}" title="${escapeHtml(t("common.delete"))}" aria-label="${escapeHtml(t("common.delete"))}">${escapeHtml("\u2715")}</button>`}
+              ${source === "custom" ? `<button type="button" class="icon-button small" data-action="delete-provider" data-provider-id="${escapeHtml(providerId)}" title="${escapeHtml(t("common.delete"))}" aria-label="${escapeHtml(t("common.delete"))}">${escapeHtml("\u2715")}</button>` : ""}
             </div>
           </div>`;
         })
