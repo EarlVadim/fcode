@@ -373,12 +373,13 @@ export function mockDaemon() {
     last_seq: sessionEvents.at(-1)?.seq ?? 1,
   };
   const providerCatalog = [
-    { id: "openai", name: "OpenAI", wire: "openai_responses", auth_kind: "api_key", env_var: "OPENAI_API_KEY", default_base_url: "https://api.openai.com/v1", popular: true, configured: false, models: ["gpt-5", "gpt-5-mini"] },
+    { id: "openai", name: "OpenAI", wire: "openai_responses", auth_kind: "api_key", env_var: "OPENAI_API_KEY", default_base_url: "https://api.openai.com/v1", popular: true, configured: false, models: ["gpt-5", "gpt-5-mini"], source: "preset" },
     { id: "anthropic", name: "Anthropic", wire: "anthropic_messages", auth_kind: "api_key", env_var: "ANTHROPIC_API_KEY", default_base_url: "https://api.anthropic.com", popular: true, configured: false, models: ["claude-sonnet-4-20250514"] },
     { id: "google", name: "Google Gemini", wire: "gemini_generate_content", auth_kind: "api_key", env_var: "GEMINI_API_KEY", default_base_url: "https://generativelanguage.googleapis.com/v1beta", popular: true, configured: false, models: ["gemini-2.5-pro", "gemini-2.5-flash"] },
     { id: "openrouter", name: "OpenRouter", wire: "openai_chat", auth_kind: "api_key", env_var: "OPENROUTER_API_KEY", default_base_url: "https://openrouter.ai/api/v1", popular: true, configured: false, models: ["openai/gpt-5"] },
     { id: "ollama", name: "Ollama (Local)", wire: "ollama_chat", auth_kind: "local_no_key", env_var: "", default_base_url: "http://127.0.0.1:11434/v1", popular: true, configured: false, models: ["qwen3:8b"] },
-    { id: "mock-provider", name: "Mock Provider", wire: "openai_chat", auth_kind: "api_key", env_var: "FCODE_TEST_API_KEY", default_base_url: "http://127.0.0.1:9/v1", popular: true, configured: true, models: ["mock-model-fast", "mock-model-pro"] },
+    { id: "mock-provider", name: "Mock Provider", wire: "openai_chat", auth_kind: "api_key", env_var: "FCODE_TEST_API_KEY", default_base_url: "http://127.0.0.1:9/v1", popular: true, configured: true, models: ["mock-model-fast", "mock-model-pro"], source: "custom" },
+    { id: "vultr", name: "Vultr", wire: "openai_chat", auth_kind: "api_key", env_var: "VULTR_API_KEY", default_base_url: "https://api.vultrinference.com/v1", popular: false, configured: true, models: [], source: "builtin" },
   ];
   const memoryItems = [
     { id: "m1", layer: "semantic", content: "Existing semantic invariant" },
@@ -400,7 +401,7 @@ export function mockDaemon() {
     providers: "[providers.mock-provider]\nbase_url = \"http://127.0.0.1:9/v1\"\n",
   };
   const responses = {
-    "/api/v1/providers": { builtin: [{ id: "mock-provider", ready: true, builtin: false }], providers: providerCatalog },
+    "/api/v1/providers": { builtin: [{ id: "mock-provider", ready: true, builtin: false }], custom: [{ id: "custom-x", ready: true, base_url: "http://127.0.0.1:9/v1" }], providers: providerCatalog },
     "/api/v1/providers/manage": { providers: providerCatalog },
     "/api/v1/providers/catalog": { providers: providerCatalog, total: providerCatalog.length },
     "/api/v1/models": { models: [
@@ -622,7 +623,18 @@ export function mockDaemon() {
       }
       return JSON.stringify({ ok: true, pending: 0 });
     }
-    if (command === "daemon_delete") return JSON.stringify({ ok: true });
+    if (command === "daemon_delete") {
+      const path = String(args.path ?? "");
+      const providerMatch = /^\/api\/v1\/providers\/([^/]+)$/.exec(path);
+      if (providerMatch) {
+        const id = decodeURIComponent(providerMatch[1] ?? "");
+        const entry = providerCatalog.find((item) => item.id === id);
+        if (!entry || entry.source === "builtin") return JSON.stringify({ ok: false, error: "provider cannot be deleted" });
+        providerCatalog.splice(providerCatalog.indexOf(entry), 1);
+        return JSON.stringify({ ok: true, id });
+      }
+      return JSON.stringify({ ok: true });
+    }
     if (command === "spawn_shell" || command === "write_shell") return null;
     if (command === "daemon_log_tail") return "";
     if (command === "list_files") return JSON.stringify(["apps/desktop/src/main.ts", "crates/fcode-core/src/engine.rs", "docs/BENCHMARKS.md"]);

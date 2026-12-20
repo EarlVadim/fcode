@@ -12,6 +12,7 @@ const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 const settingsView = read("../src/components/settings-view.ts");
 const actionsSettings = read("../src/state/actions-settings.ts");
 const admin = read("../src/components/inspector-and-admin.ts");
+const shellEvents = read("../src/components/shell-events.ts");
 
 test("delete button is rendered only for custom providers", () => {
   assert.match(settingsView, /\$\{source === "custom" \? `<button type="button" class="icon-button small" data-action="delete-provider"/);
@@ -21,6 +22,11 @@ test("delete button is rendered only for custom providers", () => {
 test("public provider list gains explicit source markers", () => {
   assert.match(actionsSettings, /providers\.builtin \?\? \[\]\)\.map\(\(item: Json\) => \(\{ source: "builtin", \.\.\.item \}\)\)/);
   assert.match(actionsSettings, /providers\.custom \?\? \[\]\)\.map\(\(item: Json\) => \(\{ source: "custom", \.\.\.item \}\)\)/);
+});
+
+test("settings shell handles delete-provider clicks", () => {
+  assert.match(shellEvents, /action === "delete-provider"/);
+  assert.match(shellEvents, /apiDelete\(`\/api\/v1\/providers\/\$\{encodeURIComponent\(pid\)\}`\)/);
 });
 
 test("delete-provider action calls the daemon and refreshes lists", () => {
