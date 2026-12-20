@@ -1292,7 +1292,6 @@ mod tests {
         assert!(store.search("memory", 0).expect("zero").is_empty());
     }
 
-
     #[test]
     fn rename_session_updates_title_and_rejects_unknown_and_empty() {
         let (_dir, store) = temp_store();
@@ -1331,12 +1330,19 @@ mod tests {
             store.session(summary.id),
             Err(MemoryError::SessionNotFound(_))
         ));
-        assert!(store.load_events(summary.id, 0, 10).expect("events").is_empty());
+        assert!(
+            store
+                .load_events(summary.id, 0, 10)
+                .expect("events")
+                .is_empty()
+        );
         assert!(store.search("memory", 10).expect("search").is_empty());
-        assert!(store
-            .vector_search(&unit_vector(0), 2)
-            .expect("vectors")
-            .is_empty());
+        assert!(
+            store
+                .vector_search(&unit_vector(0), 2)
+                .expect("vectors")
+                .is_empty()
+        );
         assert!(matches!(
             store.delete_session(summary.id),
             Err(MemoryError::SessionNotFound(_))

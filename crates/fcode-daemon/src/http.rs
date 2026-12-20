@@ -205,8 +205,11 @@ pub fn router(state: Arc<DaemonState>) -> Router {
         .route("/api/v1/sessions/{id}/cancel", post(cancel_turn))
         .route("/api/v1/sessions/{id}/approvals", post(resolve_approval))
         .route("/api/v1/sessions/{id}/end", post(end_session))
-        .route("/api/v1/sessions/{id}", patch(rename_session).delete(delete_session))
-    .route("/api/v1/sessions/{id}/model", post(set_model))
+        .route(
+            "/api/v1/sessions/{id}",
+            patch(rename_session).delete(delete_session),
+        )
+        .route("/api/v1/sessions/{id}/model", post(set_model))
         .route("/api/v1/sessions/{id}/branch", post(branch_session))
         .route("/api/v1/sessions/{id}/undo", post(undo))
         .route("/api/v1/sessions/{id}/checkpoints", get(checkpoints))
@@ -835,12 +838,7 @@ mod tests {
 
     struct DummyBackend;
 
-    async fn call_json(
-        app: Router,
-        method: &str,
-        uri: &str,
-        body: Option<Value>,
-    ) -> Value {
+    async fn call_json(app: Router, method: &str, uri: &str, body: Option<Value>) -> Value {
         let mut builder = Request::builder().method(method).uri(uri);
         if body.is_some() {
             builder = builder.header("content-type", "application/json");
@@ -866,9 +864,8 @@ mod tests {
     async fn session_rename_and_delete_round_trip() {
         let dir = tempfile::tempdir().expect("tempdir");
         let workspace = tempfile::tempdir().expect("workspace");
-        let engine =
-            SessionEngine::open(dir.path().join("engine.sqlite3"), Arc::new(DummyBackend))
-                .expect("open engine");
+        let engine = SessionEngine::open(dir.path().join("engine.sqlite3"), Arc::new(DummyBackend))
+            .expect("open engine");
         let app = router(Arc::new(DaemonState::new(engine)));
 
         let created = call_json(

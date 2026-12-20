@@ -1519,5 +1519,4 @@ mod tests {
             "rejected entry must not be persisted"
         );
     }
-
 }
