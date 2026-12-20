@@ -1,11 +1,11 @@
 ﻿# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Furkan Köykıran
 #
-# Live Windows end-to-end verification for the v1.0.1 installer.
+# Live Windows end-to-end verification for the v1.0.2 installer.
 # Bounded timeouts, full stdout/stderr redirection, and process-tree cleanup.
 
 $ErrorActionPreference = "Stop"
-$installer = "C:\fcode-runtime\bin\fcode_1.0.1_x64-setup.exe"
+$installer = "C:\fcode-runtime\bin\fcode_1.0.2_x64-setup.exe"
 $runtime = "C:\fcode-runtime"
 $visual = Join-Path $runtime "visual"
 $shot = Join-Path $runtime "screenshots"
@@ -50,7 +50,7 @@ function Stop-AllFcodeProcesses {
       Stop-ProcessTree $pidValue
     }
     $trackedPids.Clear()
-    Get-Process fcode,fcode-daemon,fcode-tui,fcode-desktop,fcode_1.0.1_x64-setup -ErrorAction SilentlyContinue |
+    Get-Process fcode,fcode-daemon,fcode-tui,fcode-desktop,fcode_1.0.2_x64-setup -ErrorAction SilentlyContinue |
       Stop-Process -Force -ErrorAction SilentlyContinue
   } finally {
     $ErrorActionPreference = $prevPref
@@ -162,8 +162,8 @@ try {
       Fail "fcode --version exited $($verRes.ExitCode): $($verRes.Stderr)"
     }
     $versionText = "$($verRes.Stdout)`n$($verRes.Stderr)"
-    if ($versionText -notmatch "1\.0\.1") {
-      Fail "fcode --version did not report 1.0.1: $versionText"
+    if ($versionText -notmatch "1\.0\.2") {
+      Fail "fcode --version did not report 1.0.2: $versionText"
     }
     Write-Output $verRes.Stdout.Trim()
 
@@ -307,11 +307,12 @@ default_model = "win-stub/win-model"
   if ($LASTEXITCODE -ne 0) { Fail "WSL fixture README.md missing after setup" }
   $env:FCODE_E2E_WSL_DISTRO = $wslDistro
   $env:FCODE_E2E_WSL_PATH = $wslFixture
-  $env:FCODE_E2E_SHOT = "C:/fcode-runtime/screenshots/desktop-v1.0.1-live.png"
+  $env:FCODE_E2E_SHOT = "C:/fcode-runtime/screenshots/desktop-v1.0.2-live.png"
   Write-Output "WSL fixture: $wslDistro :: $wslFixture"
 
   Write-Output "== desktop launch =="
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+$env:FCODE_E2E_CDP_PORT = "9222"
   $desktopExe = Join-Path $env:LOCALAPPDATA "fcode\fcode-desktop.exe"
   if (-not (Test-Path $desktopExe)) { $desktopExe = "C:\ProgramData\fcode\fcode-desktop.exe" }
   if (-not (Test-Path $desktopExe)) { Fail "fcode-desktop.exe missing from the install" }
@@ -338,7 +339,7 @@ default_model = "win-stub/win-model"
 
   $smokeRes = Invoke-BoundedProcess `
     -FilePath $nodeCmd `
-    -ArgumentList @("desktop-smoke.cjs", "C:/fcode-runtime/screenshots/desktop-v1.0.1.png") `
+    -ArgumentList @("desktop-smoke.cjs", "C:/fcode-runtime/screenshots/desktop-v1.0.2.png") `
     -TimeoutSec 60 `
     -OutFile (Join-Path $logs "verify-smoke.out.log") `
     -ErrFile (Join-Path $logs "verify-smoke.err.log") `
@@ -375,6 +376,7 @@ default_model = "win-stub/win-model"
 } finally {
   $env:FCODE_TEST_PATH = $null
   $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
+  $env:FCODE_E2E_CDP_PORT = $null
   $env:FCODE_E2E_WSL_DISTRO = $null
   $env:FCODE_E2E_WSL_PATH = $null
   $env:FCODE_E2E_SHOT = $null

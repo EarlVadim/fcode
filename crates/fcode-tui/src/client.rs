@@ -67,6 +67,16 @@ impl DaemonClient {
         decode(response).await
     }
 
+    async fn delete(&self, path: &str) -> Result<Value, String> {
+        let response = self
+            .http
+            .delete(format!("{}{path}", self.base))
+            .send()
+            .await
+            .map_err(|error| error.to_string())?;
+        decode(response).await
+    }
+
     /// Health probe.
     pub async fn health(&self) -> Result<Value, String> {
         self.get("/healthz").await
@@ -194,12 +204,65 @@ impl DaemonClient {
         .await
     }
 
+    /// Rename a session.
+    pub async fn rename_session(&self, session: &str, title: &str) -> Result<Value, String> {
+        self.post(
+            &format!("/api/v1/sessions/{session}/rename"),
+            json!({"title": title}),
+        )
+        .await
+    }
+
     /// Branch a session.
     pub async fn branch(&self, session: &str, title: Option<&str>) -> Result<Value, String> {
         self.post(
             &format!("/api/v1/sessions/{session}/branch"),
             json!({"title": title}),
         )
+        .await
+    }
+
+    /// Delete a session journal.
+    pub async fn delete_session(&self, session: &str) -> Result<Value, String> {
+        self.delete(&format!("/api/v1/sessions/{session}")).await
+    }
+
+    /// List git-tracked workspace files for `@` mentions.
+    /// Authorize one workspace before listing/reading mention files.
+    pub async fn authorize_workspace(
+        &self,
+        cwd: &str,
+        environment_id: &str,
+    ) -> Result<Value, String> {
+        self.post(
+            "/api/v1/workspaces/authorize",
+            json!({"cwd": cwd, "environment_id": environment_id}),
+        )
+        .await
+    }
+
+    pub async fn files(&self, cwd: &str, environment_id: &str) -> Result<Value, String> {
+        self.get(&format!(
+            "/api/v1/files?cwd={}&environment_id={}&limit=5000",
+            urlencode(cwd),
+            urlencode(environment_id)
+        ))
+        .await
+    }
+
+    /// Read one workspace file for a referenced `@path` mention.
+    pub async fn file_content(
+        &self,
+        cwd: &str,
+        environment_id: &str,
+        path: &str,
+    ) -> Result<Value, String> {
+        self.get(&format!(
+            "/api/v1/files/content?cwd={}&environment_id={}&path={}",
+            urlencode(cwd),
+            urlencode(environment_id),
+            urlencode(path)
+        ))
         .await
     }
 
@@ -256,6 +319,12 @@ impl DaemonClient {
     /// Swarm list.
     pub async fn swarms(&self) -> Result<Value, String> {
         self.get("/api/v1/swarms").await
+    }
+
+    /// Discovered skills for a workspace.
+    pub async fn skills(&self, cwd: &str) -> Result<Value, String> {
+        self.get(&format!("/api/v1/skills?cwd={}", urlencode(cwd)))
+            .await
     }
 
     /// Swarm view.
@@ -484,8 +553,22 @@ pub enum UiEvent {
     ProvidersManage(Vec<String>),
     /// Cordis plugins overlay rows.
     Plugins(Vec<String>),
+    /// Skills overlay rows.
+    Skills(Vec<String>),
     /// Telemetry usage overlay rows.
     Usage(Vec<String>),
+    /// Active session title changed.
+    Renamed {
+        /// Final stored title.
+        title: String,
+    },
+    /// Workspace file index for `@` mentions.
+    Files(Vec<String>),
+    /// An enriched prompt is ready to submit or queue after async mention loads.
+    PromptReady {
+        /// Final prompt text including attached file context.
+        text: String,
+    },
     /// Fatal poller error.
     Error(String),
 }
@@ -648,6 +731,34 @@ pub async fn switch_model(
         },
     )
     .await;
+}
+
+/// Rename a session in the background.
+pub async fn rename_session(
+    client: DaemonClient,
+    session: String,
+    title: String,
+    tx: std::sync::mpsc::SyncSender<UiEvent>,
+) {
+    match client.rename_session(&session, &title).await {
+        Ok(value) => {
+            let final_title = value["session"]["title"]
+                .as_str()
+                .unwrap_or(title.as_str())
+                .to_string();
+            push_event(&tx, UiEvent::Renamed { title: final_title }).await;
+        }
+        Err(error) => {
+            push_event(
+                &tx,
+                UiEvent::ActionDone {
+                    message: format!("rename failed: {error}"),
+                    session: None,
+                },
+            )
+            .await;
+        }
+    }
 }
 
 /// Branch a session in the background.

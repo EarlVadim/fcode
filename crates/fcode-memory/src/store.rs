@@ -7,7 +7,10 @@ use std::path::Path;
 use std::sync::Once;
 use std::time::Duration;
 
-use fcode_protocol::{EventId, SessionEvent, SessionId, SessionStatus, SessionSummary, TurnId};
+use fcode_protocol::{
+    EventId, SessionEvent, SessionEventKind, SessionId, SessionStatus, SessionSummary, TitleOrigin,
+    TurnId,
+};
 use rusqlite::{Connection, ErrorCode, OptionalExtension, params};
 
 use crate::error::MemoryError;
@@ -196,6 +199,48 @@ impl MemoryStore {
             )
             .optional()?
             .ok_or_else(|| MemoryError::SessionNotFound(session_id.to_string()))
+    }
+
+    /// Delete one session and all of its journal events, FTS rows, and vector
+    /// embeddings in a single transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`MemoryError::SessionNotFound`] when the session does not
+    /// exist, or a SQLite error.
+    pub fn delete_session(&self, session_id: SessionId) -> Result<(), MemoryError> {
+        let transaction = self.conn.unchecked_transaction()?;
+        let exists: i64 = transaction.query_row(
+            "SELECT COUNT(*) FROM sessions WHERE id = ?1",
+            [session_id.to_string()],
+            |row| row.get(0),
+        )?;
+        if exists == 0 {
+            return Err(MemoryError::SessionNotFound(session_id.to_string()));
+        }
+        let event_ids: Vec<String> = {
+            let mut statement =
+                transaction.prepare("SELECT id FROM events WHERE session_id = ?1")?;
+            let rows = statement.query_map([session_id.to_string()], |row| row.get(0))?;
+            let mut ids = Vec::new();
+            for row in rows {
+                ids.push(row?);
+            }
+            ids
+        };
+        for event_id in event_ids {
+            transaction.execute("DELETE FROM memory_vectors WHERE event_id = ?1", [event_id])?;
+        }
+        transaction.execute(
+            "DELETE FROM events_fts WHERE session_id = ?1",
+            [session_id.to_string()],
+        )?;
+        transaction.execute(
+            "DELETE FROM sessions WHERE id = ?1",
+            [session_id.to_string()],
+        )?;
+        transaction.commit()?;
+        Ok(())
     }
 
     /// List sessions, newest first.
@@ -535,6 +580,28 @@ impl MemoryStore {
                 row_to_event,
             )
             .optional()?)
+    }
+
+    /// Origin of the most recent `SessionRenamed` event, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns a SQLite or schema error.
+    pub fn latest_title_origin(
+        &self,
+        session_id: SessionId,
+    ) -> Result<Option<TitleOrigin>, MemoryError> {
+        let mut statement = self
+            .conn
+            .prepare("SELECT kind_json FROM events WHERE session_id = ?1 ORDER BY seq DESC")?;
+        let rows = statement.query_map([session_id.to_string()], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            let kind: SessionEventKind = serde_json::from_str(&row?)?;
+            if let SessionEventKind::SessionRenamed { origin, .. } = kind {
+                return Ok(Some(origin));
+            }
+        }
+        Ok(None)
     }
 
     /// Whether any event exists after `seq`.

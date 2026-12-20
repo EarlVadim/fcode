@@ -303,7 +303,42 @@ pub(super) fn dispatch_slash(
                 let _ = client.patch_locale(&loc).await;
             });
         }
-        "/skills" => state.set_status("skills · run `fcode skills discover` for pinned skills"),
+        "/skills" => {
+            let client = client.clone();
+            let tx = tx.clone();
+            let cwd = state.workspace.clone();
+            runtime.spawn(async move {
+                let rows = match client.skills(&cwd).await {
+                    Ok(value) => value["skills"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .map(|s| {
+                            let name = s["name"].as_str().unwrap_or("");
+                            let builtin = s["builtin"].as_bool().unwrap_or(false);
+                            let scope = s["scope"].as_str().unwrap_or("workspace");
+                            let source = if builtin { "builtin" } else { scope };
+                            let enabled = if s["enabled"].as_bool().unwrap_or(true) {
+                                "on"
+                            } else {
+                                "off"
+                            };
+                            let command = s["command"].as_str().unwrap_or("");
+                            let description = s["description"].as_str().unwrap_or("");
+                            if command.is_empty() {
+                                format!("{name:<16} {source:<9} {enabled:<3} {description}")
+                            } else {
+                                format!(
+                                    "{name:<16} {source:<9} {enabled:<3} {command:<8} {description}"
+                                )
+                            }
+                        })
+                        .collect::<Vec<_>>(),
+                    Err(error) => vec![format!("skills error: {error}")],
+                };
+                let _ = tx.send(UiEvent::Skills(rows));
+            });
+        }
         "/theme" => {
             if rest.is_empty() {
                 state.open_mode(Mode::ThemePicker);
@@ -671,6 +706,61 @@ materializes it on first `GET /api/v1/config/raw?kind=mcp`)"
         "/session" => {
             state.open_mode(Mode::SessionInfo);
             state.set_status("session · Esc closes · /copy copies the transcript");
+        }
+        "/delete" => {
+            if rest != "confirm" {
+                state.set_status("run /delete confirm to remove the active session journal");
+            } else if let Some(session) = state.session.clone() {
+                match runtime.block_on(client.delete_session(&session)) {
+                    Ok(_) => {
+                        state.sessions.retain(|row| row.id != session);
+                        state.session = None;
+                        state.title = "new session".to_string();
+                        state.messages.clear();
+                        state.diff.clear();
+                        state.session_status = "idle".to_string();
+                        if let Ok(mut active) = active_session.lock() {
+                            *active = None;
+                        }
+                        state.set_status("session deleted · next prompt starts a new session");
+                    }
+                    Err(error) => state.set_status(format!("delete failed: {error}")),
+                }
+            } else {
+                state.set_status("no active session to delete");
+            }
+        }
+        "/open" => {
+            let target = if rest.is_empty() {
+                state.workspace.clone()
+            } else if rest.starts_with('/') || rest.contains(':') {
+                rest.to_string()
+            } else {
+                format!("{}/{}", state.workspace.trim_end_matches(['/', '\\']), rest)
+            };
+            match open_folder_in_os(std::path::Path::new(&target)) {
+                Ok(()) => state.set_status(format!("opened folder · {target}")),
+                Err(error) => state.set_status(format!("open failed: {error}")),
+            }
+        }
+        "/brand" => {
+            state.animation.playful = !state.animation.playful;
+            let mark = state.animation.wordmark_text();
+            state.set_status(format!("wordmark · {mark}"));
+        }
+        "/rename" => {
+            if rest.is_empty() {
+                state.set_status("usage: /rename <new title>");
+            } else if let Some(session) = state.session.clone() {
+                runtime.spawn(client::rename_session(
+                    client.clone(),
+                    session,
+                    rest.to_string(),
+                    tx.clone(),
+                ));
+            } else {
+                state.set_status("no active session to rename");
+            }
         }
         "/copy" => {
             let selected = state
@@ -1378,6 +1468,34 @@ fn connect_row(provider: &fcode_provider::FullCatalogProvider) -> String {
     )
 }
 
+fn open_folder_in_os(path: &std::path::Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1487,6 +1605,47 @@ mod tests {
         let mut state = AppState::default();
         dispatch_slash("/session", &mut state, &runtime, &client, &tx, &active).expect("session");
         assert_eq!(state.mode, Mode::SessionInfo);
+    }
+
+    #[test]
+    fn rename_reports_usage_and_requires_active_session() {
+        let (runtime, client, tx, active) = fixture();
+        let mut state = AppState::default();
+        dispatch_slash("/rename", &mut state, &runtime, &client, &tx, &active).expect("usage");
+        assert!(state.status.contains("usage: /rename"));
+        dispatch_slash(
+            "/rename New title",
+            &mut state,
+            &runtime,
+            &client,
+            &tx,
+            &active,
+        )
+        .expect("no session");
+        assert!(state.status.contains("no active session"));
+    }
+
+    #[test]
+    fn skills_overlay_renders_sources_and_empty_hint() {
+        let mut state = AppState {
+            skills_rows: vec!["swarm  builtin  on  /swarm".to_string()],
+            ..AppState::default()
+        };
+        state.open_mode(Mode::Skills);
+        assert_eq!(Mode::Skills.label(), "skills");
+        let area = ratatui::layout::Rect::new(0, 0, 80, 24);
+        let mut buffer = ratatui::buffer::Buffer::empty(area);
+        state.render(area, &mut buffer);
+        let mut rendered = String::new();
+        for y in 0..24 {
+            for x in 0..80 {
+                if let Some(cell) = buffer.cell((x, y)) {
+                    rendered.push_str(cell.symbol());
+                }
+            }
+        }
+        assert!(rendered.contains("Skills") || rendered.contains("Yetenekler"));
+        assert!(rendered.contains("swarm"));
     }
 
     #[test]

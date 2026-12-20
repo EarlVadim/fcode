@@ -1063,7 +1063,7 @@ mod tests {
             api_base: "https://api.github.com".to_string(),
             disabled: false,
             cache_path: dir.path().join("update-check.json"),
-            current_version: "1.4.0".to_string(),
+            current_version: "1.0.2".to_string(),
         };
         assert!(validate_updater_url(&config, "https://objects.githubusercontent.com/a/b").is_ok());
         assert!(validate_updater_url(&config, "http://127.0.0.1:9999/evil.exe").is_err());

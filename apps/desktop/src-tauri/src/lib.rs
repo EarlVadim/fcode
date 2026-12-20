@@ -1266,6 +1266,377 @@ async fn add_custom_provider(
     ))
 }
 
+fn canonical_workspace_path(workspace: &Path, cwd: Option<&str>) -> Result<PathBuf, String> {
+    let canonical_workspace = dunce::canonicalize(workspace)
+        .map_err(|error| format!("workspace path is not accessible: {error}"))?;
+    if !canonical_workspace.is_dir() {
+        return Err("workspace must be a directory".to_string());
+    }
+    if let Some(raw) = cwd.map(str::trim).filter(|value| !value.is_empty()) {
+        let canonical = dunce::canonicalize(raw)
+            .map_err(|error| format!("workspace path is not accessible: {error}"))?;
+        if canonical != canonical_workspace {
+            return Err("workspace path does not match the active workspace".to_string());
+        }
+    }
+    Ok(canonical_workspace)
+}
+
+fn ensure_config_dir(base: &Path, segments: &[&str]) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(base).map_err(|error| error.to_string())?;
+    let canonical_base = dunce::canonicalize(base).map_err(|error| error.to_string())?;
+    let mut current = canonical_base.clone();
+    for segment in segments {
+        current.push(segment);
+        std::fs::create_dir_all(&current).map_err(|error| error.to_string())?;
+        let canonical = dunce::canonicalize(&current).map_err(|error| error.to_string())?;
+        if !canonical.starts_with(&canonical_base) {
+            return Err(format!(
+                "refusing to open path outside {}",
+                canonical_base.display()
+            ));
+        }
+        current = canonical;
+    }
+    Ok(current)
+}
+
+fn ensure_config_file(
+    base: &Path,
+    file_name: &str,
+    default_content: &str,
+) -> Result<PathBuf, String> {
+    let directory = ensure_config_dir(base, &[])?;
+    let path = directory.join(file_name);
+    match std::fs::symlink_metadata(&path) {
+        Ok(metadata) => {
+            let canonical =
+                dunce::canonicalize(&path).map_err(|error| format!("invalid config path: {error}"))?;
+            if !canonical.starts_with(&directory) {
+                return Err(format!(
+                    "refusing to open path outside {}",
+                    directory.display()
+                ));
+            }
+            if metadata.is_dir() || !canonical.is_file() {
+                return Err("config path is not a regular file".to_string());
+            }
+            Ok(canonical)
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let mut options = std::fs::OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                options.mode(0o600);
+            }
+            let mut file = options
+                .open(&path)
+                .map_err(|error| format!("cannot create config file: {error}"))?;
+            file.write_all(default_content.as_bytes())
+                .map_err(|error| error.to_string())?;
+            Ok(path)
+        }
+        Err(error) => Err(format!("cannot inspect config path: {error}")),
+    }
+}
+
+/// Resolve an allowlisted raw-config file or folder for one-click opening.
+///
+/// Paths are derived only from fixed config/data roots (or the active
+/// canonical workspace), never from daemon-supplied path strings or arbitrary
+/// renderer-provided directories.
+fn daemon_data_dir() -> PathBuf {
+    if let Ok(explicit) = std::env::var("FCODE_DATA_DIR") {
+        if !explicit.is_empty() {
+            return PathBuf::from(explicit);
+        }
+    }
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".local")
+        .join("share")
+        .join("fcode")
+}
+
+fn resolve_config_target(
+    workspace: &Path,
+    kind: &str,
+    cwd: Option<&str>,
+) -> Result<PathBuf, String> {
+    let config = fcode_provider::config_store::config_dir();
+    match kind {
+        "mcp_file" => {
+            ensure_config_file(&daemon_data_dir(), "mcp.json", "{\n  \"servers\": []\n}\n")
+        }
+        "mcp_folder" => ensure_config_dir(&daemon_data_dir(), &[]),
+        "plugins_file" => {
+            ensure_config_file(&config, "plugins.json", "{\n  \"plugins\": {}\n}\n")
+        }
+        "providers_file" => ensure_config_file(&config, "providers.toml", "[providers]\n"),
+        "skills_global" => ensure_config_dir(&config, &["skills"]),
+        "plugins_global" => ensure_config_dir(&config, &["plugins"]),
+        "skills_workspace" => {
+            let workspace = canonical_workspace_path(workspace, cwd)?;
+            ensure_config_dir(&workspace, &[".fcode", "skills"])
+        }
+        "plugins_workspace" => {
+            let workspace = canonical_workspace_path(workspace, cwd)?;
+            ensure_config_dir(&workspace, &[".fcode", "plugins"])
+        }
+        "config_folder" => ensure_config_dir(&config, &[]),
+        other => Err(format!("unsupported config target `{other}`")),
+    }
+}
+
+fn open_path_in_os(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|error| format!("cannot open path: {error}"))?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map_err(|error| format!("cannot open path: {error}"))?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(path)
+            .spawn()
+            .map_err(|error| format!("cannot open path: {error}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+async fn open_config_path(
+    state: State<'_, DesktopState>,
+    kind: String,
+    cwd: Option<String>,
+) -> Result<String, String> {
+    let workspace = state
+        .workspace
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone();
+    let path = resolve_config_target(&workspace, &kind, cwd.as_deref())?;
+    open_path_in_os(&path)?;
+    Ok(path.display().to_string())
+}
+
+/// Resolve a project folder for the host opener. Empty input reuses the
+/// active workspace; any other path must be absolute, canonical, and a
+/// directory. No daemon-supplied or relative path is ever trusted.
+fn canonical_project_dir(path: &str, active_workspace: &Path) -> Result<PathBuf, String> {
+    let trimmed = path.trim();
+    let raw = if trimmed.is_empty() {
+        active_workspace.to_path_buf()
+    } else {
+        let candidate = PathBuf::from(trimmed);
+        if !candidate.is_absolute() {
+            return Err("project path must be absolute".to_string());
+        }
+        candidate
+    };
+    let canonical = dunce::canonicalize(&raw)
+        .map_err(|error| format!("project path is not accessible: {error}"))?;
+    if !canonical.is_dir() {
+        return Err("project path must be a directory".to_string());
+    }
+    Ok(canonical)
+}
+
+#[cfg(windows)]
+fn parse_wsl_unc(path: &str) -> Option<(String, String)> {
+    let normalized = path.replace('/', "\\");
+    let lower = normalized.to_ascii_lowercase();
+    let rest = if lower.starts_with(r"\\?\unc\wsl.localhost\") {
+        &normalized[r"\\?\UNC\wsl.localhost\".len()..]
+    } else if lower.starts_with(r"\\wsl.localhost\") {
+        &normalized[r"\\wsl.localhost\".len()..]
+    } else if lower.starts_with(r"\\wsl$\") {
+        &normalized[r"\\wsl$\".len()..]
+    } else {
+        return None;
+    };
+    let (distro, tail) = rest.split_once('\\')?;
+    if distro.is_empty() {
+        return None;
+    }
+    let posix = format!("/{}", tail.replace('\\', "/"));
+    Some((distro.to_string(), posix))
+}
+
+fn spawn_project_terminal(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+        use std::process::Command;
+        let display = path.display().to_string();
+        if let Some((distro, posix)) = parse_wsl_unc(&display) {
+            let status = Command::new("wsl.exe")
+                .args(["-d", &distro, "--cd", &posix])
+                .creation_flags(CREATE_NEW_CONSOLE)
+                .spawn();
+            if status.is_ok() {
+                return Ok(());
+            }
+        }
+        if Command::new("wt.exe")
+            .arg("-d")
+            .arg(&display)
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        let quoted = display.replace('\'', "''");
+        Command::new("powershell.exe")
+            .args([
+                "-NoExit",
+                "-NoProfile",
+                "-Command",
+                &format!("Set-Location -LiteralPath '{quoted}'"),
+            ])
+            .creation_flags(CREATE_NEW_CONSOLE)
+            .spawn()
+            .map_err(|error| format!("cannot open terminal: {error}"))?;
+        return Ok(());
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-a")
+            .arg("Terminal")
+            .arg(path)
+            .spawn()
+            .map_err(|error| format!("cannot open terminal: {error}"))?;
+        return Ok(());
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use std::process::Command;
+        let quoted = path.display().to_string().replace('\'', "'\\''");
+        let shell_cmd = format!("cd '{quoted}' && exec ${{SHELL:-sh}}");
+        let mut attempts: Vec<Command> = Vec::new();
+        for program in ["x-terminal-emulator", "xterm"] {
+            let mut cmd = Command::new(program);
+            cmd.args(["-e", "sh", "-lc"]).arg(&shell_cmd);
+            attempts.push(cmd);
+        }
+        let mut gnome = Command::new("gnome-terminal");
+        gnome.arg("--working-directory").arg(path);
+        attempts.push(gnome);
+        let mut konsole = Command::new("konsole");
+        konsole.arg("--workdir").arg(path);
+        attempts.push(konsole);
+        for mut command in attempts {
+            if command.spawn().is_ok() {
+                return Ok(());
+            }
+        }
+        Err("no terminal emulator found".to_string())
+    }
+}
+
+#[tauri::command]
+#[specta::specta]
+fn open_project_folder(
+    state: State<'_, DesktopState>,
+    path: String,
+) -> Result<String, String> {
+    let workspace = state
+        .workspace
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone();
+    let dir = canonical_project_dir(&path, &workspace)?;
+    open_path_in_os(&dir)?;
+    Ok(dir.display().to_string())
+}
+
+#[tauri::command]
+#[specta::specta]
+fn open_project_terminal(
+    state: State<'_, DesktopState>,
+    path: String,
+) -> Result<String, String> {
+    let workspace = state
+        .workspace
+        .lock()
+        .map_err(|error| error.to_string())?
+        .clone();
+    let dir = canonical_project_dir(&path, &workspace)?;
+    spawn_project_terminal(&dir)?;
+    Ok(dir.display().to_string())
+}
+
+/// Launch a SHA256-verified update asset staged by the daemon inside the
+/// fixed data-directory `updates/` folder. Rejects any path outside that
+/// folder so a compromised renderer cannot execute arbitrary files.
+#[tauri::command]
+#[specta::specta]
+fn install_staged_update(path: String) -> Result<String, String> {
+    let candidate = dunce::canonicalize(path.trim())
+        .map_err(|error| format!("staged update is not accessible: {error}"))?;
+    if !candidate.is_file() {
+        return Err("staged update must be a file".to_string());
+    }
+    let mut staging_roots = vec![data_dir().join("updates")];
+    // The standalone daemon historically stages under the home data folder;
+    // accept that fixed user-owned location as well as the desktop data dir.
+    if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {
+        staging_roots.push(
+            PathBuf::from(home)
+                .join(".local")
+                .join("share")
+                .join("fcode")
+                .join("updates"),
+        );
+    }
+    let inside_staging = staging_roots.iter().any(|staging| {
+        dunce::canonicalize(staging)
+            .is_ok_and(|root| candidate.starts_with(&root))
+    });
+    if !inside_staging {
+        return Err("staged update must be a file inside the update staging folder".to_string());
+    }
+    #[cfg(windows)]
+    {
+        let extension = candidate
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if extension != "exe" {
+            return Err("Windows staged updates must be an .exe installer".to_string());
+        }
+        std::process::Command::new(&candidate)
+            .arg("/S")
+            .spawn()
+            .map_err(|error| format!("cannot launch update installer: {error}"))?;
+    }
+    #[cfg(not(windows))]
+    {
+        open_path_in_os(&candidate)?;
+    }
+    Ok(candidate.display().to_string())
+}
+
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new()
         .commands(collect_commands![
@@ -1285,7 +1656,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             create_worktree,
             set_window_title,
             read_clipboard_image,
-            read_image_path
+            read_image_path,
+            open_config_path,
+            open_project_folder,
+            open_project_terminal,
+            install_staged_update
         ])
         .events(collect_events![PtyOutput])
 }
@@ -1328,6 +1703,27 @@ pub fn run() {
 
     tauri::async_runtime::spawn(ensure_daemon_running());
 
+    let mut context = tauri::generate_context!();
+    // Live E2E verification can opt into a loopback-only WebView2 CDP port via
+    // an explicit numeric environment variable. Production launches leave this
+    // unset so remote debugging is never enabled by default.
+    if let Ok(port) = std::env::var("FCODE_E2E_CDP_PORT") {
+        if let Ok(port) = port.trim().parse::<u16>() {
+            if port >= 1024 {
+                if let Some(window) = context.config_mut().app.windows.first_mut() {
+                    let base = window
+                        .additional_browser_args
+                        .take()
+                        .unwrap_or_else(|| {
+                            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --autoplay-policy=no-user-gesture-required".to_string()
+                        });
+                    window.additional_browser_args =
+                        Some(format!("{base} --remote-debugging-port={port}"));
+                }
+            }
+        }
+    }
+
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(DesktopState::default())
@@ -1340,7 +1736,7 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("run fcode desktop");
 }
 

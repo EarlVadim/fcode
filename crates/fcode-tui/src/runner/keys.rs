@@ -115,6 +115,12 @@ pub(super) fn handle_key(
                 KeyCode::Down => {
                     state.selection = (state.selection + 1).min(matches.len().saturating_sub(1));
                 }
+                KeyCode::PageDown => {
+                    state.selection = (state.selection + 10).min(matches.len().saturating_sub(1));
+                }
+                KeyCode::PageUp => {
+                    state.selection = state.selection.saturating_sub(10);
+                }
                 KeyCode::Backspace => {
                     state.backspace();
                     state.selection = 0;
@@ -496,11 +502,84 @@ pub(super) fn handle_key(
             }
             Ok(None)
         }
+        Mode::Mention => {
+            let query = fcode_tui::app::mentions::mention_query(&state.input, state.cursor)
+                .unwrap_or_default();
+            let matches =
+                fcode_tui::app::mentions::fuzzy_match_files(&state.mention_files, &query, 200);
+            match key.code {
+                KeyCode::Esc => {
+                    state.mode = Mode::Chat;
+                    state.selection = 0;
+                }
+                KeyCode::Up => state.selection = state.selection.saturating_sub(1),
+                KeyCode::Down => {
+                    state.selection = (state.selection + 1).min(matches.len().saturating_sub(1));
+                }
+                KeyCode::Backspace => {
+                    state.backspace();
+                    if fcode_tui::app::mentions::mention_query(&state.input, state.cursor).is_none()
+                    {
+                        state.mode = Mode::Chat;
+                    }
+                    state.selection = 0;
+                }
+                KeyCode::Char(ch) => {
+                    state.insert_char(ch);
+                    if fcode_tui::app::mentions::mention_query(&state.input, state.cursor).is_none()
+                    {
+                        state.mode = Mode::Chat;
+                    }
+                    state.selection = 0;
+                }
+                KeyCode::Left => state.cursor_left(),
+                KeyCode::Right => state.cursor_right(),
+                KeyCode::Home => state.cursor_home(),
+                KeyCode::End => state.cursor_end(),
+                KeyCode::Tab => {
+                    if let Some(file) = matches.get(state.selection) {
+                        let (input, cursor) = fcode_tui::app::mentions::apply_mention(
+                            &state.input,
+                            state.cursor,
+                            file,
+                        );
+                        state.set_input(input);
+                        state.cursor = cursor;
+                        state.mode = Mode::Chat;
+                        state.selection = 0;
+                        state.set_status(format!("attached @{file}"));
+                    } else {
+                        state.set_status("no matching file · Esc closes");
+                    }
+                }
+                KeyCode::Enter => {
+                    if let Some(file) = matches.get(state.selection) {
+                        let (input, cursor) = fcode_tui::app::mentions::apply_mention(
+                            &state.input,
+                            state.cursor,
+                            file,
+                        );
+                        state.set_input(input);
+                        state.cursor = cursor;
+                        state.mode = Mode::Chat;
+                        state.selection = 0;
+                        state.set_status(format!("attached @{file}"));
+                    } else {
+                        state.mode = Mode::Chat;
+                        state.selection = 0;
+                        return handle_chat_key(key, state, runtime, client, tx, active_session);
+                    }
+                }
+                _ => {}
+            }
+            Ok(None)
+        }
         Mode::Memory
         | Mode::Mcp
         | Mode::Automations
         | Mode::Providers
         | Mode::Plugins
+        | Mode::Skills
         | Mode::Usage
         | Mode::SessionInfo => {
             if key.code == KeyCode::Esc {
@@ -613,6 +692,14 @@ fn handle_chat_key(
             if state.input == "/" {
                 state.mode = Mode::Slash;
                 state.selection = 0;
+            } else if ch == '@' {
+                let chars: Vec<char> = state.input.chars().collect();
+                let cursor = state.cursor.min(chars.len());
+                let boundary =
+                    cursor <= 1 || chars.get(cursor - 2).is_some_and(|c| c.is_whitespace());
+                if boundary {
+                    open_mention_picker(state, runtime, client, tx);
+                }
             }
         }
         KeyCode::Enter => {
@@ -624,6 +711,31 @@ fn handle_chat_key(
             state.remember_prompt(&line);
             if line.starts_with('/') {
                 return dispatch_slash(&line, state, runtime, client, tx, active_session);
+            }
+            let mention_paths =
+                fcode_tui::app::mentions::parse_mention_paths(&line, &state.mention_files);
+            if !mention_paths.is_empty() {
+                let environment = if state.active_environment.trim().is_empty() {
+                    "local".to_string()
+                } else {
+                    state.active_environment.clone()
+                };
+                let client = client.clone();
+                let tx = tx.clone();
+                let workspace = state.workspace.clone();
+                state.set_status("resolving mentions…");
+                runtime.spawn(async move {
+                    let enriched = enrich_prompt_with_mentions_async(
+                        &client,
+                        &workspace,
+                        &environment,
+                        &line,
+                        &mention_paths,
+                    )
+                    .await;
+                    client::push_event(&tx, UiEvent::PromptReady { text: enriched }).await;
+                });
+                return Ok(None);
             }
             if state.pending {
                 let position = state.queue_followup(line);
@@ -724,12 +836,6 @@ pub(super) fn enter_workspace(
         state.set_status("workspace must be a directory");
         return Ok(());
     }
-    let title = format!(
-        "workspace · {}",
-        cwd.file_name()
-            .map(|name| name.to_string_lossy().to_string())
-            .unwrap_or_else(|| cwd.display().to_string())
-    );
     let environment = if state.active_environment.trim().is_empty() {
         "local"
     } else {
@@ -738,7 +844,7 @@ pub(super) fn enter_workspace(
     let created = runtime.block_on(client.create_session_with_environment(
         &cwd.display().to_string(),
         &state.model,
-        &title,
+        "",
         &state.permission_mode,
         Some(environment),
     ))?;
@@ -748,7 +854,7 @@ pub(super) fn enter_workspace(
         .to_string();
     state.workspace = cwd.display().to_string();
     state.branch = detect_branch(&cwd);
-    state.title = title;
+    state.title = "new session".to_string();
     state.session_status = "loading".to_string();
     state.workspace_confirmed = true;
     state.switch_session(session.clone());
@@ -806,8 +912,87 @@ pub(super) fn command_takes_no_args(name: &str) -> bool {
             | "/steer"
             | "/session"
             | "/copy"
+            | "/open"
+            | "/brand"
             | "/help"
             | "/quit"
+    )
+}
+
+fn open_mention_picker(
+    state: &mut AppState,
+    runtime: &tokio::runtime::Runtime,
+    client: &DaemonClient,
+    tx: &mpsc::SyncSender<UiEvent>,
+) {
+    state.mode = Mode::Mention;
+    state.selection = 0;
+    if state.mention_files.is_empty() && !state.mention_loading {
+        state.mention_loading = true;
+        let client = client.clone();
+        let tx = tx.clone();
+        let cwd = state.workspace.clone();
+        let environment = if state.active_environment.trim().is_empty() {
+            "local".to_string()
+        } else {
+            state.active_environment.clone()
+        };
+        runtime.spawn(async move {
+            let _ = client.authorize_workspace(&cwd, &environment).await;
+            let files = match client.files(&cwd, &environment).await {
+                Ok(value) => value["files"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|entry| entry.as_str().map(str::to_string))
+                    .collect::<Vec<_>>(),
+                Err(_) => Vec::new(),
+            };
+            // The bounded channel can be transiently full during heavy
+            // streaming; retry for a few seconds so a dropped Files event can
+            // never latch the picker on "loading files…".
+            let mut pending = UiEvent::Files(files);
+            for _ in 0..750 {
+                match tx.try_send(pending) {
+                    Ok(()) => break,
+                    Err(std::sync::mpsc::TrySendError::Full(returned)) => {
+                        pending = returned;
+                        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                    }
+                    Err(std::sync::mpsc::TrySendError::Disconnected(_)) => break,
+                }
+            }
+        });
+    }
+}
+
+async fn enrich_prompt_with_mentions_async(
+    client: &DaemonClient,
+    workspace: &str,
+    environment: &str,
+    line: &str,
+    paths: &[String],
+) -> String {
+    let mut blocks = Vec::new();
+    let mut budget = 48 * 1024usize;
+    for path in paths.iter().take(8) {
+        if budget == 0 {
+            break;
+        }
+        match client.file_content(workspace, environment, path).await {
+            Ok(value) => {
+                let content = value["content"].as_str().unwrap_or("");
+                let limit = budget.min(16_000);
+                let slice: String = content.chars().take(limit).collect();
+                budget = budget.saturating_sub(slice.chars().count());
+                blocks.push(format!("<file path=\"{path}\">\n{slice}\n</file>"));
+            }
+            Err(_) => blocks.push(format!("- {path}")),
+        }
+    }
+    format!(
+        "{line}\n\nReferenced files (attached context):\n{}",
+        blocks.join("\n")
     )
 }
 
@@ -882,6 +1067,17 @@ mod tests {
             &active,
         )
         .expect("key");
+        assert_eq!(state.mode, Mode::Mention);
+        assert_eq!(state.input, "@");
+        handle_key(
+            KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+            &mut state,
+            &runtime,
+            &client,
+            &tx,
+            &active,
+        )
+        .expect("esc");
         assert_eq!(state.mode, Mode::Chat);
         assert_eq!(state.input, "@");
     }

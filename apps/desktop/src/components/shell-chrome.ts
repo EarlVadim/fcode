@@ -22,7 +22,8 @@ import { renderWelcomeMarkup } from "./welcome";
 import { startWorking, stopWorking, updateWorking } from "./working";
 import { bindArtifactsPanelEvents, extractArtifactsFromMarkdown, renderArtifactsPanel } from "./artifacts-panel";
 import { t } from "../i18n";
-import { displayWorkspacePath, escapeHtml, humanStatus, statusClass, workspaceName } from "../lib/format";
+import { displayWorkspacePath, escapeHtml, humanStatus, sessionDisplayTitle, statusClass, workspaceName } from "../lib/format";
+import { computeWindowTitle } from "../state/actions-context";
 import { activityForState, collapsedProjects, resolvedTheme, resolvedThemeId, state } from "../state/store";
 import type { PermissionMode, UiState } from "../state/types";
 
@@ -98,7 +99,9 @@ export function applyTheme(): void {
 }
 export function applyLocaleToChrome(): void {
   document.documentElement.lang = state.locale;
-  document.title = t("chrome.appTitle");
+  document.title = computeWindowTitle();
+  const brandTag = document.querySelector<HTMLElement>(".brand-tag");
+  if (brandTag) brandTag.textContent = t("brand.tagline");
   const labels: Array<[string, string]> = [
     ["#side-tabs [data-tab='sessions']", t("nav.sessions")], ["#side-tabs [data-tab='schedules']", t("nav.automations")],
     ["#side-tabs [data-tab='mcp']", t("settings.tab.mcp")], ["#side-tabs [data-tab='plugins']", t("nav.pluginsSkills")],
@@ -120,8 +123,25 @@ export function applyLocaleToChrome(): void {
       if (sibling) sibling.textContent = text;
     } else node.textContent = text;
   }
+  const chromeAttrs: Array<[string, string]> = [
+    ["#environment-pill-sidebar", t("chrome.runtimeEnvironment")],
+    ["#theme-toggle", t("chrome.toggleTheme")],
+    ["#sidebar-toggle", t("chrome.toggleSidebar")],
+    ["#session-info-btn", t("chrome.sessionInfo")],
+  ];
+  for (const [sel, text] of chromeAttrs) {
+    const node = document.querySelector<HTMLElement>(sel);
+    if (!node) continue;
+    node.title = text;
+    node.setAttribute("aria-label", text);
+  }
   const wsName = document.querySelector<HTMLElement>("#workspace-name");
   if (wsName && !state.cwd) wsName.textContent = t("sidebar.chooseFolder");
+  const sessionTitle = document.querySelector<HTMLElement>("#session-title");
+  if (sessionTitle) {
+    sessionTitle.title = state.session ? t("session.renameHint") : "";
+    if (!state.session) sessionTitle.textContent = t("chrome.newSessionLower");
+  }
   const newSessionBtn = document.querySelector<HTMLElement>("#new-session");
   if (newSessionBtn) {
     newSessionBtn.title = t("chrome.newSession");
@@ -143,9 +163,13 @@ export function applyLocaleToChrome(): void {
   if (cmdInput) cmdInput.placeholder = t("chrome.palettePlaceholder");
   updateEnvironmentLabels();
   const prompt = document.querySelector<HTMLTextAreaElement>("#prompt");
-  if (prompt) prompt.placeholder = composerPlaceholder();
+  if (prompt) {
+    prompt.placeholder = composerPlaceholder();
+    prompt.setAttribute("aria-label", t("composer.promptLabel"));
+  }
   const hint = document.querySelector<HTMLElement>(".composer-hints .hint");
   if (hint) hint.textContent = t("composer.hintLine");
+  renderUpdatePill();
 }
 
 export function setInspector(open: boolean): void {
@@ -165,9 +189,36 @@ export function setInspector(open: boolean): void {
 export function renderWorkspaceTabs(): void {
   $("#workspace-tabs").innerHTML = state.workspaces.slice(0, 4).map((e) => {
     const displayPath = displayWorkspacePath(e.path);
-    return `<button class="workspace-tab ${e.path === state.cwd ? "active" : ""}" data-workspace="${escapeHtml(e.path)}" title="${escapeHtml(displayPath)}" aria-label="${escapeHtml(e.pinned ? `${e.name} (pinned)` : e.name)}">${escapeHtml(e.name)}</button>`;
+    const label = e.pinned ? t("workspace.pinned", { name: e.name }) : e.name;
+    return `<button class="workspace-tab ${e.path === state.cwd ? "active" : ""}" data-workspace="${escapeHtml(e.path)}" title="${escapeHtml(displayPath)}" aria-label="${escapeHtml(label)}">${escapeHtml(e.name)}</button>`;
   }).join("");
 }
+/** Render the localized top-right update pill when a newer release exists. */
+export function renderUpdatePill(): void {
+  const pill = document.querySelector<HTMLButtonElement>("#update-pill");
+  const label = document.querySelector<HTMLElement>("#update-pill-label");
+  if (!pill || !label) return;
+  const status = state.updateStatus;
+  const available = Boolean(status && status.status === "update_available" && status.update_available);
+  if (!available) {
+    pill.hidden = true;
+    label.textContent = "";
+    pill.removeAttribute("title");
+    return;
+  }
+  const rawVersion = status?.latest_version ? String(status.latest_version) : "";
+  const version = rawVersion ? (rawVersion.startsWith("v") ? rawVersion : `v${rawVersion}`) : "v?";
+  const text = state.updateReady
+    ? t("updater.pillRestart")
+    : t("updater.pillAvailable", { version });
+  pill.hidden = false;
+  pill.dataset.updateVersion = version;
+  pill.dataset.updateReady = String(state.updateReady);
+  label.textContent = text;
+  pill.title = text;
+  pill.setAttribute("aria-label", text);
+}
+
 export function renderModelButton(): void {
   const model = state.model || t("chrome.chooseModel");
   const label = $("#model-button-label");
@@ -175,7 +226,13 @@ export function renderModelButton(): void {
   label.dataset.modelLabel = model;
   const button = $("#model-button");
   button.title = `${model} · ${state.reasoning} · ${state.orchestratorMode}`;
-  button.setAttribute("aria-label", `Model: ${model}. ${t("model.effort")}: ${state.reasoning}. ${t("model.orchestrator")}: ${state.orchestratorMode}.`);
+  button.setAttribute("aria-label", t("chrome.modelAria", {
+    model,
+    effort: t("model.effort"),
+    reasoning: state.reasoning,
+    orchestrator: t("model.orchestrator"),
+    mode: state.orchestratorMode,
+  }));
 }
 
 const MODES: PermissionMode[] = ["ask", "plan", "auto-edit", "swarm-auto"];
@@ -435,11 +492,16 @@ export function renderChat(): void {
       }
     }
   }
-  $("#session-title").textContent = !state.session && state.title === "new session" ? t("chrome.newSessionLower") : state.title;
+  const titleEl = $("#session-title");
+  titleEl.textContent = sessionDisplayTitle(state.title, state.cwd, t("chrome.newSessionLower"));
+  titleEl.title = state.session ? t("session.renameHint") : "";
   const sessionLabel = $("#session-id");
   const ws = workspaceName(state.cwd).trim();
-  // Never render a raw session UUID; keep the topbar human-readable.
-  sessionLabel.textContent = state.session ? (ws ? `session · ${ws}` : "session active") : t("chrome.draftNoSession");
+  // Never render a raw session UUID; keep the topbar human-readable and
+  // localized in every locale (no English `session` leaking into TR mode).
+  sessionLabel.textContent = state.session
+    ? (ws ? t("chrome.sessionLabel", { workspace: ws }) : t("chrome.sessionActive"))
+    : t("chrome.draftNoSession");
   const statusEl = $("#session-status");
   const rawStatus = state.approval?.state === "pending" ? "awaiting approval" : state.pending ? "active" : humanStatus(state.sessionStatus);
   const statusText = state.approval?.state === "pending"
@@ -477,6 +539,7 @@ export function renderChat(): void {
   const prompt = q<HTMLTextAreaElement>("#prompt");
   if (prompt) prompt.placeholder = composerPlaceholder();
   $("#approval-indicator").hidden = state.approval?.state !== "pending";
+  renderUpdatePill();
   renderModelButton();
   const attHtml = renderAttachmentsMarkup(state);
   const attEl = $("#attachments");
@@ -504,8 +567,15 @@ export function renderChat(): void {
 }
 
 export function renderSidePanel(): void {
+  const activeTab =
+    state.sideTab === "automations"
+      ? "schedules"
+      : state.sideTab === "chat"
+        ? "sessions"
+        : state.sideTab;
   for (const btn of document.querySelectorAll<HTMLButtonElement>("#side-tabs button")) {
-    const active = btn.dataset.tab === state.sideTab;
+    if (!btn.dataset.tab) continue;
+    const active = btn.dataset.tab === activeTab;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", String(active));
   }

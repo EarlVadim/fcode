@@ -274,6 +274,100 @@ async fn builtin_swarm_skill_and_plugin_are_exposed() {
 }
 
 #[tokio::test]
+async fn skills_api_scaffolds_toggles_and_lists_workspace_fcode_root() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let workspace = dir.path().join("ws");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    let app = test_app(dir.path());
+
+    let create = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/skills")
+                .header("host", "127.0.0.1:8899")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({
+                        "name": "review-notes",
+                        "description": "Structured review checklist",
+                        "scope": "workspace",
+                        "cwd": workspace.display().to_string()
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("create skill");
+    assert_eq!(create.status(), StatusCode::OK);
+    let _ = read_json(create).await;
+    let skill_file = workspace
+        .join(".fcode")
+        .join("skills")
+        .join("review-notes")
+        .join("SKILL.md");
+    assert!(
+        skill_file.is_file(),
+        "SKILL.md must live under .fcode/skills"
+    );
+
+    let list = app
+        .clone()
+        .oneshot(
+            Request::get(format!("/api/v1/skills?cwd={}", workspace.display()))
+                .header("host", "127.0.0.1:8899")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("list skills");
+    assert_eq!(list.status(), StatusCode::OK);
+    let list = read_json(list).await;
+    let skills = list["skills"].as_array().expect("skills array");
+    assert!(
+        skills
+            .iter()
+            .any(|s| s["name"] == "swarm" && s["builtin"] == true)
+    );
+    let review = skills
+        .iter()
+        .find(|s| s["name"] == "review-notes")
+        .expect("workspace skill");
+    assert_eq!(review["scope"], "workspace");
+    assert_eq!(review["enabled"], true);
+
+    let toggle = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/skills/review-notes/toggle")
+                .header("host", "127.0.0.1:8899")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"enabled": false, "cwd": workspace.display().to_string()}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("toggle skill");
+    assert_eq!(toggle.status(), StatusCode::OK);
+    let list = app
+        .oneshot(
+            Request::get(format!("/api/v1/skills?cwd={}", workspace.display()))
+                .header("host", "127.0.0.1:8899")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("list skills after toggle");
+    let list = read_json(list).await;
+    let review = list["skills"]
+        .as_array()
+        .and_then(|items| items.iter().find(|s| s["name"] == "review-notes"))
+        .expect("review skill after toggle");
+    assert_eq!(review["enabled"], false);
+}
+
+#[tokio::test]
 async fn raw_config_mcp_rejects_ssrf_and_restricts_file_mode() {
     let dir = tempfile::tempdir().expect("tempdir");
     let app = test_app(dir.path());
@@ -344,4 +438,73 @@ async fn raw_config_mcp_rejects_ssrf_and_restricts_file_mode() {
             .mode();
         assert_eq!(mode & 0o077, 0, "mcp.json must not be group/world readable");
     }
+}
+
+#[tokio::test]
+async fn workspace_files_require_explicit_authorization() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let workspace = dir.path().join("ws");
+    std::fs::create_dir_all(&workspace).expect("workspace");
+    std::fs::write(workspace.join("README.md"), "hello").expect("write file");
+    let app = test_app(dir.path());
+
+    let missing_cwd = app
+        .clone()
+        .oneshot(
+            Request::get("/api/v1/files?environment_id=local")
+                .header("host", "127.0.0.1:8899")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .expect("files without cwd");
+    assert_eq!(missing_cwd.status(), StatusCode::BAD_REQUEST);
+
+    let denied = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/files?cwd={}&environment_id=local",
+                workspace.display()
+            ))
+            .header("host", "127.0.0.1:8899")
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .expect("files without authorization");
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+    let authorized = app
+        .clone()
+        .oneshot(
+            Request::post("/api/v1/workspaces/authorize")
+                .header("host", "127.0.0.1:8899")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"cwd": workspace.display().to_string(), "environment_id": "local"})
+                        .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .expect("authorize workspace");
+    assert_eq!(authorized.status(), StatusCode::OK);
+
+    let listed = app
+        .clone()
+        .oneshot(
+            Request::get(format!(
+                "/api/v1/files?cwd={}&environment_id=local",
+                workspace.display()
+            ))
+            .header("host", "127.0.0.1:8899")
+            .body(Body::empty())
+            .unwrap(),
+        )
+        .await
+        .expect("files after authorization");
+    assert_eq!(listed.status(), StatusCode::OK);
+    let body = read_json(listed).await;
+    assert_eq!(body["files"], json!(["README.md"]));
 }

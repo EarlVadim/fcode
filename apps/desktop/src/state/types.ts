@@ -263,6 +263,8 @@ export interface UiState {
   diffFilter: string;
   extensions: Json | null;
   pluginsRuntime: Json | null;
+  /** Selected tab inside Plugins & Skills. */
+  pluginsTab: "plugins" | "skills";
   settingsSection: SettingsSection;
   settingsHubOpen: boolean;
   automationsStudioOpen: boolean;
@@ -278,6 +280,10 @@ export interface UiState {
   schedules: ScheduleJob[];
   mcp: McpServer[];
   memory: Json[];
+  /** Memory-page filter query. */
+  memoryFilter: string;
+  /** Git-tracked + non-ignored workspace files for `@` mentions. */
+  workspaceFiles: string[];
   sideTab: string;
   inspector: string;
   polling: boolean;
@@ -288,6 +294,10 @@ export interface UiState {
   updateCheckEnabled: boolean;
   onboardingCompleted: boolean;
   updateStatus: UpdateStatus | null;
+  /** True once the verified update asset is staged and ready to install. */
+  updateReady: boolean;
+  /** Local path of the staged verified update asset. */
+  updateStagedPath: string;
   discoveredRepos: DiscoveredRepo[];
   selectedRepoPath: string | null;
   discoveredEnvironments: DiscoveredEnvironment[];

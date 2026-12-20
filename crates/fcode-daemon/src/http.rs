@@ -110,6 +110,13 @@ pub struct ModelBody {
     pub model: String,
 }
 
+/// Rename request body.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RenameBody {
+    /// New human-readable session title (1..=100 characters).
+    pub title: String,
+}
+
 /// Branch request body.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct BranchBody {
@@ -194,13 +201,17 @@ pub fn router(state: Arc<DaemonState>) -> Router {
     Router::new()
         .route("/healthz", get(health))
         .route("/api/v1/sessions", get(list_sessions).post(create_session))
-        .route("/api/v1/sessions/{id}", get(snapshot_session))
+        .route(
+            "/api/v1/sessions/{id}",
+            get(snapshot_session).delete(delete_session),
+        )
         .route("/api/v1/sessions/{id}/events", get(session_events))
         .route("/api/v1/sessions/{id}/prompt", post(submit_prompt))
         .route("/api/v1/sessions/{id}/cancel", post(cancel_turn))
         .route("/api/v1/sessions/{id}/approvals", post(resolve_approval))
         .route("/api/v1/sessions/{id}/end", post(end_session))
         .route("/api/v1/sessions/{id}/model", post(set_model))
+        .route("/api/v1/sessions/{id}/rename", post(rename_session))
         .route("/api/v1/sessions/{id}/branch", post(branch_session))
         .route("/api/v1/sessions/{id}/undo", post(undo))
         .route("/api/v1/sessions/{id}/checkpoints", get(checkpoints))
@@ -290,7 +301,7 @@ fn origin_is_allowed(origin: &str) -> bool {
 /// OpenAPI document.
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "fcode daemon API", version = "1.0.1"),
+    info(title = "fcode daemon API", version = "1.0.2"),
     paths(
         health,
         list_sessions,
@@ -302,6 +313,7 @@ fn origin_is_allowed(origin: &str) -> bool {
         resolve_approval,
         end_session,
         set_model,
+        rename_session,
         branch_session,
         undo,
         checkpoints,
@@ -317,6 +329,7 @@ fn origin_is_allowed(origin: &str) -> bool {
         ApprovalBody,
         EndBody,
         ModelBody,
+        RenameBody,
         BranchBody,
         UndoBody,
         PermissionBody,
@@ -387,6 +400,10 @@ async fn create_session(
     if let Some(env_id) = environment_id.as_deref() {
         state.environments.bind_session(started.summary.id, env_id);
     }
+    let env_key = environment_id.as_deref().unwrap_or("local");
+    if let Ok(scope) = crate::dispatcher::workspace_scope(env_key, &started.summary.cwd) {
+        state.authorize_workspace(env_key, &scope);
+    }
     Ok(Json(json!({
         "session": started.summary,
         "turnId": started.turn_id,
@@ -401,6 +418,19 @@ async fn snapshot_session(
     let id = parse_session(&id)?;
     let snapshot = state.engine.snapshot(id).map_err(|e| api_error(&e))?;
     Ok(Json(json!(snapshot)))
+}
+
+#[utoipa::path(delete, path = "/api/v1/sessions/{id}", responses((status = 200, description = "Deleted")))]
+async fn delete_session(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+) -> ApiResult<Value> {
+    let id = parse_session(&id)?;
+    state.engine.delete_session(id).map_err(|e| api_error(&e))?;
+    state.permissions.clear(id);
+    state.read_only.clear(id);
+    state.approvals.clear_session(id);
+    Ok(Json(json!({ "deleted": true, "id": id })))
 }
 
 #[utoipa::path(get, path = "/api/v1/sessions/{id}/events", responses((status = 200, description = "Events")))]
@@ -527,6 +557,20 @@ async fn set_model(
     let summary = state
         .engine
         .set_session_model(id, body.model)
+        .map_err(|e| api_error(&e))?;
+    Ok(Json(json!({ "session": summary })))
+}
+
+#[utoipa::path(post, path = "/api/v1/sessions/{id}/rename", request_body = RenameBody, responses((status = 200, description = "Renamed")))]
+async fn rename_session(
+    State(state): State<Arc<DaemonState>>,
+    Path(id): Path<String>,
+    Json(body): Json<RenameBody>,
+) -> ApiResult<Value> {
+    let id = parse_session(&id)?;
+    let summary = state
+        .engine
+        .rename_session(id, body.title)
         .map_err(|e| api_error(&e))?;
     Ok(Json(json!({ "session": summary })))
 }
